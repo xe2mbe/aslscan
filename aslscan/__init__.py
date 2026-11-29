@@ -1,2 +1,2 @@
 """ASLSCAN — Dashboard web para nodos AllStarLink, HamVOIP e IRLP (separado de HAMNA Web)."""
-VERSION = "1.15.2"
+VERSION = "1.16.0"

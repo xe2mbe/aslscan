@@ -1253,3 +1253,9 @@ textarea.pron-ta { position: relative; background: transparent !important; displ
 .bi-bar input[type=search] { flex: 1; min-width: 180px; }
 
 .bk-sc { margin-top: 8px; font-size: .88rem; }
+
+/* Historial: el nodo se puede tocar (favoritos / conectar) */
+.hlink { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.hlink:hover b, .hlink:focus-visible b { text-decoration: underline dotted; text-underline-offset: 3px; }
+.hm-acc { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+.hm-acc .btn { justify-content: flex-start; }

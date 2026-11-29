@@ -1209,7 +1209,11 @@ function renderHist() {
   for (const e of ev) {
     const c = e.c, f = e.t.slice(0, 10);
     if (f !== ultDia) { ultDia = f; html += `<div class="hday">${esc(dia(f))}</div>`; }
-    const quien = `<b>${esc(c.remoto)}</b>${c.indicativo ? ` <span class="hcall">${esc(c.indicativo)}</span>` : ""}`;
+    // Un nodo AllStar con número se puede tocar: agregarlo a favoritos o conectarlo (histNodoMenu)
+    const esNodo = /^\d{3,7}$/.test(c.remoto || "") && S.ses && S.ses.sistema === "asl";
+    const esFav = esNodo && (((S.aslFavs || {})[S.ses.nodo]) || []).some((f) => f.nodo === c.remoto);
+    const nom = `<b>${esc(c.remoto)}</b>${c.indicativo ? ` <span class="hcall">${esc(c.indicativo)}</span>` : ""}${esFav ? " ⭐" : ""}`;
+    const quien = esNodo ? `<button type="button" class="hlink" data-hnodo="${esc(c.remoto)}" title="${esc(LG("Agregar a favoritos o conectar", "Add to favorites or connect"))}">${nom}</button>` : nom;
     const lugar = [c.descripcion, c.ubicacion].filter(Boolean).join(" · ");
     let tit, meta = [], extra = "";
     if (e.k === "bad") {
@@ -1243,6 +1247,47 @@ setInterval(() => {
   const add = Math.floor((Date.now() - S.histShown) / 1000);
   $$("#histList [data-hsecs]").forEach((el) => (el.textContent = fmtUp(+el.dataset.hsecs + add)));
 }, 1000);
+/* Historial: tocar el nodo o el indicativo → agregarlo a favoritos (o quitarlo) y conectarlo */
+$("#histList").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-hnodo]"); if (b) histNodoMenu(b.dataset.hnodo);
+});
+function histNodoMenu(n) {
+  const c = ((S.hist || {}).conexiones || []).find((x) => x.remoto === n) || {};
+  const info = { nodo: n, indicativo: c.indicativo || "", descripcion: c.descripcion || "", ubicacion: c.ubicacion || "" };
+  const fav = (((S.aslFavs || {})[S.ses && S.ses.nodo]) || []).find((f) => f.nodo === n);
+  const admin = isAdmin(), op = admin || (S.me && S.me.rol === "operador");
+  const conectado = ((S.ses && S.ses.enlaces) || []).some((x) => x.nodo === n);
+  const sel = $("#sesConnect") && $("#sesConnect").modo;
+  const modoTxt = sel ? sel.options[sel.selectedIndex].text.toLowerCase() : "";
+  const lugar = [info.descripcion, info.ubicacion].filter(Boolean).join(" · ");
+  openModal(LG("Nodo ", "Node ") + n, `<div translate="no">
+    <p style="margin-top:0"><b>${esc(n)}</b>${info.indicativo ? ` <span class="hcall">${esc(info.indicativo)}</span>` : ""}${lugar ? `<br><small class="muted">${esc(lugar)}</small>` : ""}</p>
+    ${conectado ? `<p class="muted">● ${LG("Conectado ahora", "Connected now")}</p>` : ""}
+    <div class="hm-acc">
+      ${admin ? (fav ? `<button type="button" class="btn" data-hm="quitar">⭐ ${LG("En favoritos", "In favorites")} (${esc(fav.categoria || FAV_GENERAL)}) · ${LG("quitar", "remove")}</button>`
+        : `<button type="button" class="btn primary" data-hm="fav">☆ ${LG("Agregar a favoritos", "Add to favorites")}</button>`) : ""}
+      ${op && !conectado ? `<button type="button" class="btn" data-hm="con">🔗 ${LG("Conectar como", "Connect as")} ${esc(modoTxt)}</button>` : ""}
+    </div>
+    ${!admin ? `<p class="muted" style="font-size:.84rem">${LG("Solo el administrador agrega o quita favoritos.", "Only the administrator adds or removes favorites.")}</p>` : ""}
+    <div class="modal-actions"><button type="button" class="btn" id="hmNo">${LG("Cerrar", "Close")}</button></div></div>`);
+  $("#hmNo").onclick = closeModal;
+  $("#modalBody").onclick = async (e) => {
+    const b = e.target.closest("[data-hm]"); if (!b) return;
+    $("#modalBody").onclick = null;
+    closeModal();
+    if (b.dataset.hm === "con") {
+      try {
+        await run(() => api("api/sesiones/conectar", { method: "POST", json: { destino: n, modo: sel ? sel.value : "transceptor", nodo: S.ses.nodo } }), LG("Conectando ", "Connecting ") + n);
+        setTimeout(loadSesiones, 2500);
+      } catch {}
+      return;
+    }
+    const tmp = document.createElement("button");
+    tmp.dataset.busfav = n;
+    if (b.dataset.hm === "quitar") tmp.dataset.quitar = "1";
+    busFavorito(tmp, info);
+  };
+}
 $("#histDias").onchange = () => loadHist(true);
 $("#histFiltro").onchange = () => renderHist();
 $("#sesConnect").onsubmit = async (e) => {
@@ -1764,14 +1809,19 @@ function elegirCategoria(n, cats) {
     setTimeout(() => { const b = $(".ec-cat"); if (b) b.focus(); }, 40);
   });
 }
-async function busFavorito(b) {
+async function busFavorito(b, info) {
   const n = b.dataset.busfav, quitar = !!b.dataset.quitar;
-  const r = ((S.bus && S.bus.resultados) || []).find((x) => x.nodo === n) || { nodo: n };
+  const r = info || ((S.bus && S.bus.resultados) || []).find((x) => x.nodo === n) || { nodo: n };
   // Se lee la lista del servidor justo antes, por si alguien la cambió en otra pestaña o el bot
   let favs, cats;
   try { const d = await api("api/sesiones/favoritos?nodo=" + encodeURIComponent(S.ses.nodo)); favs = d.favoritos || []; cats = d.categorias || []; }
   catch { return; }
-  const guardarLocal = (f, c) => { S.aslFavs = { [S.ses.nodo]: f }; S.aslCats = { [S.ses.nodo]: c }; renderBuscar(); renderAslFavs(S.ses); };
+  const guardarLocal = (f, c) => {
+    S.aslFavs = { [S.ses.nodo]: f }; S.aslCats = { [S.ses.nodo]: c };
+    if (S.bus) renderBuscar();
+    renderAslFavs(S.ses);
+    if (S.hist) renderHist();                       // la ⭐ del historial
+  };
   if (quitar) {
     if (!(await confirmBox(LG(`¿Quitar el nodo ${n} de favoritos?`, `Remove node ${n} from favorites?`), LG("Quitar", "Remove")))) return;
     favs = favs.filter((f) => f.nodo !== n);
