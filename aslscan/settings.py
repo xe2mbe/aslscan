@@ -101,6 +101,8 @@ DEFAULTS = {
     "secret_key": "",
 }
 
+DEFAULTS["moviles_host"] = ""     # dirección y puerto que se ponen en QSO One, DVSwitch… (moviles.py)
+DEFAULTS["moviles_puerto"] = 0    # 0 = el bindport de iax.conf
 DEFAULTS["rc_on"] = False         # permitir que el hub controle este nodo desde su bot (remoto.py)
 
 # Claves que nunca se mandan al navegador

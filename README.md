@@ -34,6 +34,7 @@ ASLSCAN is the **Dashboard of [HAMNA Web](https://github.com/xe2mbe/hamna)** as 
 | **Node** | Node number, station name and logo; test the connection with Asterisk / IRLP |
 | **Tones** (ASL3) | The courtesy tones in rpt.conf: listen in the browser, edit beeps and pauses, which tone plays when the node is linked or not, the pause before the tone (unkeywait) and the hang time. A copy is kept before each change; **Apply** restarts Asterisk and goes back to the previous file if the node doesn't come back |
 | **Users** | Same as HAMNA: create, edit, roles, sessions, lockouts |
+| **Mobile access** (ASL) | Who can connect to the node from an app (QSO One, DVSwitch Mobile, iaxRpt, Zoiper) |
 | **Voice** | The voice for announcements: Azure (key, region, voice, style, speed, pitch), ElevenLabs (key, voice, model) or Piper (`sudo apt install asl3-tts`), with a test, and the pronunciation dictionary |
 | **Weather** | The location for the weather variables (Open-Meteo) and, optionally, your Weather Underground station |
 | **Alerts** | Automatic weather, forecast and earthquake alerts: limits, hours, where they go out, examples |
@@ -136,6 +137,16 @@ Set your location in **Settings → Weather** (search the city, use 📍 My loca
 - **＋ Add command**, ✏️ edit and 🗑 delete in your node's section: run a script, links, information, node operation, macro, play an audio file, autopatch. A code can't be the start of another one or the other way around (`*8` would clash with `*81`). Template codes aren't deleted; ✏️ puts the same code in your node with another function.
 - **ASLSCAN shortcuts**: a code for 🌤 *weather now*, another for 🌎 *recent earthquakes* (last 24 h, with the limits of Settings → Alerts) and, in each announcement's editor, a code that plays it. They go through the same queue and wait for a clear channel. ASLSCAN writes and keeps those lines (marked `; ASLSCAN`) and calls `bin/aslscan-dtmf`.
 - A copy of rpt.conf is saved before each change; Asterisk reads the codes when it restarts (**Apply**, as in Tones).
+
+### Mobile access (QSO One, DVSwitch Mobile, iaxRpt, Zoiper)
+
+**Settings → Mobile access** (AllStar nodes, administrators only) manages the people who connect to the node with an app over IAX2. They aren't the users of the page.
+
+- **Radio** (context `iaxrpt`): apps with a PTT button — QSO One (*Networks → IAX Direct*), DVSwitch Mobile (IAXRpt mode), iaxRpt. **Phone** (context `iax-client`): Zoiper and DVSwitch Mobile in phone mode; they show up as `CALLSIGN-P`. Changing the type keeps the password.
+- Each person has a callsign (shown on the Dashboard), a case-sensitive username and a password. **📱** shows their connection details, ready to copy and send over a private channel.
+- **Node address**: the address and UDP port people enter in their app. The router must forward that port to Asterisk's (`bindport` in iax.conf, normally UDP 4569).
+- On ASL3 they're saved in `custom/iax/iaxrpt-users.conf` and `iaxclient-users.conf`; on nodes without those templates (HamVOIP, ASL2), at the end of `iax.conf`. Only that user's section changes. A copy is kept first in the data folder (`iax/`, the last 10 of each file), and the change is applied with `iax2 reload`, which doesn't restart Asterisk or drop anyone. If Asterisk doesn't load it, the previous files are put back.
+- These users can transmit through your node and bypass the allow and deny lists: only give access to licensed hams. A deleted user who is connected stays until they disconnect. Asterisk stores these passwords in plain text, and they aren't included in the page's backups.
 
 ### Times from another time zone
 
@@ -249,6 +260,7 @@ ASLSCAN es el **Dashboard de [HAMNA Web](https://github.com/xe2mbe/hamna)** como
 | **Nodo** | Número de nodo, nombre de la estación y logo; probar la conexión con Asterisk / IRLP |
 | **Tonos** (ASL3) | Los tonos de cortesía de rpt.conf: escucharlos en el navegador, editar pitidos y pausas, qué tono suena con el nodo enlazado o sin enlaces, la pausa antes del tono (unkeywait) y la cola (hangtime). Se guarda una copia antes de cada cambio; **Aplicar** reinicia Asterisk y regresa al archivo anterior si el nodo no vuelve |
 | **Usuarios** | Igual que en HAMNA: crear, editar, roles, sesiones, bloqueos |
+| **Celulares** (ASL) | Quién puede entrar al nodo desde una aplicación (QSO One, DVSwitch Mobile, iaxRpt, Zoiper) |
 | **Voz** | La voz de los anuncios: Azure (clave, región, voz, estilo, velocidad, tono), ElevenLabs (clave, voz, modelo) o Piper (`sudo apt install asl3-tts`), con prueba, y el diccionario de pronunciación |
 | **Clima** | La ubicación para las variables del clima (Open-Meteo) y, si quieres, tu estación de Weather Underground |
 | **Alertas** | Alertas automáticas de clima, pronóstico y sismos: límites, horario, por dónde salen, ejemplos |
@@ -351,6 +363,16 @@ Pon tu ubicación en **Ajustes → Clima** (busca la ciudad, usa 📍 Mi ubicaci
 - **＋ Agregar comando**, ✏️ editar y 🗑 borrar en la sección de tu nodo: ejecutar un script, enlaces, información, operación del nodo, macro, reproducir un audio, autopatch. Un código no puede ser el principio de otro ni al revés (`*8` chocaría con `*81`). Los de la plantilla no se borran; ✏️ pone el mismo código en tu nodo con otra función.
 - **Atajos de ASLSCAN**: un código para 🌤 *clima ahora*, otro para 🌎 *sismos recientes* (últimas 24 h, con los límites de Ajustes → Alertas) y, en el editor de cada anuncio, un código que lo transmite. Salen por la misma cola y esperan canal libre. ASLSCAN escribe y mantiene esas líneas (marcadas `; ASLSCAN`) y llama a `bin/aslscan-dtmf`.
 - Antes de cada cambio se guarda una copia de rpt.conf; Asterisk lee los códigos al reiniciarse (**Aplicar**, como en Tonos).
+
+### Acceso desde el celular (QSO One, DVSwitch Mobile, iaxRpt, Zoiper)
+
+**Ajustes → Celulares** (nodos AllStar, solo administradores) maneja a las personas que entran al nodo con una aplicación por IAX2. No son los usuarios de la página.
+
+- **Radio** (contexto `iaxrpt`): aplicaciones con botón de PTT — QSO One (*Networks → IAX Direct*), DVSwitch Mobile (modo IAXRpt), iaxRpt. **Teléfono** (contexto `iax-client`): Zoiper y DVSwitch Mobile en modo teléfono; aparecen como `INDICATIVO-P`. Al cambiar el tipo se conserva la contraseña.
+- Cada persona tiene su indicativo (el que se ve en el Dashboard), su usuario (distingue mayúsculas) y su contraseña. **📱** muestra sus datos de conexión, listos para copiar y mandar por un medio privado.
+- **Dirección del nodo**: la dirección y el puerto UDP que cada quien pone en su aplicación. El router debe mandar ese puerto al de Asterisk (`bindport` en iax.conf, normalmente UDP 4569).
+- En ASL3 se guardan en `custom/iax/iaxrpt-users.conf` e `iaxclient-users.conf`; en nodos sin esas plantillas (HamVOIP, ASL2), al final de `iax.conf`. Solo cambia la sección de ese usuario. Antes se guarda una copia en la carpeta de datos (`iax/`, las últimas 10 de cada archivo) y se aplica con `iax2 reload`, que no reinicia Asterisk ni corta a nadie. Si Asterisk no lo carga, se regresan los archivos anteriores.
+- Estos usuarios pueden transmitir por tu nodo y no pasan por las listas de permitidos y bloqueados: da acceso solo a radioaficionados con licencia. Si borras a alguien que está conectado, sigue hasta que se desconecte. Asterisk guarda estas contraseñas sin cifrar, y no van en los respaldos de la página.
 
 ### Horas de otra zona horaria
 

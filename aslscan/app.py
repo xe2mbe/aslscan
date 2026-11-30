@@ -14,7 +14,7 @@ import urllib.parse
 import uuid
 from pathlib import Path
 
-from . import VERSION, alertas, anuncios, auth, clima, dtmf, horas, pronuncia, tz, autobackup, backends, backup, health, db, links, notify, paths, sessions, settings, sysmon, tts, updates
+from . import VERSION, alertas, anuncios, auth, clima, dtmf, horas, pronuncia, tz, autobackup, backends, backup, health, db, links, moviles, notify, paths, sessions, settings, sysmon, tts, updates
 from .live import live
 from .web import App, HTTPError, Response, jsonr, send_file
 
@@ -221,6 +221,41 @@ def usuarios_borrar(req, uid):
 def usuarios_desbloquear(req):
     auth.unlock_all()
     return ok()
+
+
+# ── Ajustes → Celulares (usuarios IAX: QSO One, DVSwitch Mobile, iaxRpt, Zoiper) ─
+def _moviles_resp(aplicado, **extra):
+    return ok(aplicado=aplicado, estado=moviles.estado(settings.load()), **extra)
+
+
+@app.route("/api/moviles", rol="admin")
+def moviles_info(req):
+    return jsonr(moviles.estado(settings.load()))
+
+
+@app.route("/api/moviles", ("POST",), rol="admin")
+def moviles_guardar(req):
+    usuario, aplicado = moviles.guardar(settings.load(), req.json(), req.user["usuario"])
+    return _moviles_resp(aplicado, usuario=usuario)
+
+
+@app.route("/api/moviles/datos", ("POST",), rol="admin")
+def moviles_datos(req):
+    d = moviles.datos(settings.load(), req.json().get("usuario"))
+    log.info("%s vio la contraseña del acceso IAX «%s»", req.user["usuario"], d["usuario"])
+    return jsonr(d)
+
+
+@app.route("/api/moviles/borrar", ("POST",), rol="admin")
+def moviles_borrar(req):
+    return _moviles_resp(moviles.borrar(settings.load(), req.json().get("usuario"), req.user["usuario"]))
+
+
+@app.route("/api/moviles/conexion", ("POST",), rol="admin")
+def moviles_conexion(req):
+    b = req.json()
+    settings.save(moviles.conexion(b.get("host"), b.get("puerto")))
+    return _moviles_resp(True)
 
 
 @app.route("/api/mis-sesiones", rol="lectura")

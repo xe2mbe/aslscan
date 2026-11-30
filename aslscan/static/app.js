@@ -459,10 +459,11 @@ function showSet(k) {
       b.scrollIntoView({ block: "nearest", inline: "nearest" });
   });
   $$("#setForm fieldset").forEach((f) => f.classList.toggle("hidden", f.dataset.set !== k));
-  $("#saveBar").classList.toggle("hidden", ["sistema", "usuarios", "tonos", "dtmf"].includes(k) || (k === "respaldo" && S.bkSub === "manual"));
+  $("#saveBar").classList.toggle("hidden", ["sistema", "usuarios", "celulares", "tonos", "dtmf"].includes(k) || (k === "respaldo" && S.bkSub === "manual"));
   if (k === "sistema") loadSistema();
   if (k === "respaldo") loadRespaldo();
   if (k === "usuarios") loadUsers();
+  if (k === "celulares") loadMoviles();
   if (k === "telegram") loadBotSt();
   if (k === "tonos") loadTonos();
   if (k === "voz") { loadVoz(); loadPron(); }
@@ -506,6 +507,9 @@ async function loadAjustes() {
   f.hub_token.placeholder = S.cfg.hub_token_set ? "•••••• (guardado; escribe para cambiarlo)" : "Vacío = el del respaldo";
   $("#detectHint").textContent = `Detectado en este equipo: ${{ asl3: "AllStarLink 3", hamvoip: "HamVOIP", asl: "AllStarLink" }[info.sabor] || info.detectado.toUpperCase()}${info.nodo_detectado ? " · nodo " + info.nodo_detectado : ""}`;
   applyLogo(S.logo);
+  const celAsl = (S.cfg.backend && S.cfg.backend !== "auto" ? S.cfg.backend : info.detectado) === "asl";
+  $("#setNavCel").classList.toggle("hidden", !celAsl);
+  if (!celAsl && S.setSec === "celulares") S.setSec = "nodo";
   const esAsl = (S.cfg.backend && S.cfg.backend !== "auto" ? S.cfg.backend : info.detectado) === "asl";
   $("#setNavTonos").classList.toggle("hidden", !esAsl);
   $("#setNavDtmf").classList.toggle("hidden", !esAsl);
@@ -2028,6 +2032,147 @@ function userForm(u) {
     } catch (err) { toast(err.message, true); }
   };
 }
+/* ── Ajustes → Celulares (usuarios IAX) ──────────────────────────────────── */
+const MOV_TIPO = {
+  radio: ["Radio", "Radio", "QSO One, DVSwitch Mobile, iaxRpt", "con botón de PTT", "with a PTT button"],
+  telefono: ["Teléfono", "Phone", "Zoiper, DVSwitch Mobile", "modo teléfono; aparece como INDICATIVO-P", "phone mode; shows up as CALLSIGN-P"],
+};
+const MOV_CTX = { radio: "iaxrpt", telefono: "iax-client" };
+const movHost = () => (S.mov && S.mov.host) || location.hostname;
+async function loadMoviles() {
+  try { S.mov = await api("api/moviles"); } catch (e) { $("#movBox").innerHTML = `<p class="muted">${esc(e.message)}</p>`; return; }
+  renderMoviles();
+}
+function renderMoviles() {
+  const st = S.mov, box = $("#movBox");
+  if (!st.disponible) { box.innerHTML = `<p class="muted">${esc(st.motivo || "")}</p>`; return; }
+  const q = (S.movQ || "").toLowerCase();
+  const us = st.usuarios.filter((u) => !q || (u.usuario + " " + u.indicativo).toLowerCase().includes(q));
+  const privada = !st.host && /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)|\.local$/.test(location.hostname);
+  let h = "";
+  if (!st.asterisk) h += `<div class="tl-warn">⚠ ${LG("Asterisk no contesta: los cambios se guardan y se toman cuando arranque.", "Asterisk isn't answering: changes are saved and take effect when it starts.")}</div>`;
+  for (const a of st.avisos) {
+    if (a.tipo === "radio" || st.usuarios.some((u) => u.tipo === a.tipo && !u.fijo))
+      h += `<div class="tl-warn">⚠ ${LG(`extensions.conf no tiene el nodo ${esc(st.nodo)} en el contexto [${a.contexto}]: los usuarios de tipo ${MOV_TIPO[a.tipo][0]} no podrán entrar.`, `extensions.conf doesn't have node ${esc(st.nodo)} in context [${a.contexto}]: ${MOV_TIPO[a.tipo][1]} users won't be able to connect.`)}</div>`;
+  }
+  h += `<div class="card mov-con"><h3>🌐 ${LG("Dirección del nodo para las aplicaciones", "Node address for the apps")}</h3>
+    <div class="grid2"><label>${LG("Dirección", "Address")}<input id="movHost" value="${esc(st.host)}" placeholder="${esc(location.hostname)}" spellcheck="false" autocapitalize="off"></label>
+      <label>${LG("Puerto UDP (desde internet)", "UDP port (from the internet)")}<input id="movPuerto" inputmode="numeric" value="${st.puerto_fijo ? st.puerto : ""}" placeholder="${st.puerto_local}"></label></div>
+    <p class="muted">${LG(`Es lo que cada quien pone en su aplicación. Asterisk usa el puerto UDP <b>${st.puerto_local}</b> en este equipo: el router debe mandar el puerto de fuera a ese.`, `This is what each person enters in their app. Asterisk uses UDP port <b>${st.puerto_local}</b> on this machine: the router must forward the outside port to it.`)}${privada ? `<br>⚠ ${LG("Estás entrando con una dirección local: escribe la de internet para poder compartirla.", "You're on a local address: enter the internet one so you can share it.")}` : ""}</p>
+    <button type="button" class="btn sm" data-mov="conexion">${LG("Guardar dirección", "Save address")}</button></div>`;
+  h += `<div class="row gap wrap mov-barra"><input id="movBuscar" placeholder="${LG("Buscar indicativo o usuario…", "Search callsign or user…")}" value="${esc(S.movQ || "")}">
+    <button type="button" class="btn primary" data-mov="nuevo">+ ${LG("Nuevo usuario", "New user")}</button></div>`;
+  h += `<div class="ulist" translate="no">${us.map((u) => {
+    const t = MOV_TIPO[u.tipo];
+    return `<div class="urow"><div class="avatar">${u.tipo === "radio" ? "📻" : "📞"}</div>
+      <div class="uinfo"><b>${esc(u.indicativo || u.usuario)}</b><small>${LG("usuario", "user")}: ${esc(u.usuario)} · ${esc(t[2])}</small>
+        ${u.fijo === "repetido" ? `<small>⚠ ${LG("Está repetido en los archivos de IAX: corrígelo a mano", "Duplicated in the IAX files: fix it by hand")}</small>` : u.fijo ? `<small>${LG("Cuenta compartida de iax.conf (se cambia ahí)", "Shared account in iax.conf (change it there)")}</small>` : ""}</div>
+      <span class="chip ${u.tipo === "radio" ? "ok" : "asl"}">${LG(t[0], t[1])}</span>
+      ${u.cargado === false ? `<span class="chip warn">${LG("Sin cargar", "Not loaded")}</span>` : ""}
+      ${u.fijo ? "" : `<div class="mini"><button type="button" class="btn" data-mov="datos" data-u="${esc(u.usuario)}" title="${LG("Ver sus datos de conexión", "Show connection details")}">📱</button>
+        <button type="button" class="btn" data-mov="editar" data-u="${esc(u.usuario)}" title="${LG("Editar", "Edit")}">✎</button>
+        <button type="button" class="btn" data-mov="borrar" data-u="${esc(u.usuario)}" title="${LG("Borrar", "Delete")}">🗑</button></div>`}</div>`;
+  }).join("") || `<p class="muted" style="padding:12px 14px">${q ? LG("Nada coincide con la búsqueda", "Nothing matches your search") : LG("Todavía no hay usuarios", "No users yet")}</p>`}</div>
+    <p class="muted">${LG("Da acceso solo a radioaficionados con licencia: pueden transmitir por tu nodo. Estos usuarios no pasan por las listas de permitidos y bloqueados.", "Only give access to licensed hams: they can transmit through your node. These users bypass the allow and deny lists.")}</p>`;
+  const foco = document.activeElement && document.activeElement.id === "movBuscar";
+  box.innerHTML = h;
+  if (foco) { const i = $("#movBuscar"); i.focus(); i.selectionStart = i.selectionEnd = i.value.length; }
+}
+function movHecho(r, msg) {
+  S.mov = r.estado; renderMoviles();
+  toast(r.aplicado ? msg : LG("Guardado; se toma cuando Asterisk arranque", "Saved; it takes effect when Asterisk starts"));
+}
+function movEditor(u) {
+  const st = S.mov, nuevo = !u;
+  u = u || { usuario: "", indicativo: "", tipo: "radio" };
+  openModal(nuevo ? LG("Nuevo acceso", "New access") : LG("Editar acceso de ", "Edit access for ") + u.usuario, `<form id="movForm" autocomplete="off" translate="no">
+    <div class="grid2"><label>${LG("Indicativo", "Callsign")}<input name="indicativo" value="${esc(u.indicativo)}" maxlength="${Math.max(8, u.indicativo.length)}" required placeholder="XE2ABC" spellcheck="false" autocapitalize="characters"><small>${LG("Así aparece en el Dashboard. Hasta 8 letras.", "Shown on the Dashboard. Up to 8 characters.")}</small></label>
+      <label>${LG("Usuario", "Username")}<input name="usuario" value="${esc(u.usuario)}" maxlength="15" ${nuevo ? "" : "disabled"} placeholder="${LG("el indicativo", "the callsign")}" spellcheck="false" autocapitalize="off"><small>${LG("Para entrar; distingue mayúsculas. Vacío = el indicativo.", "To sign in; case-sensitive. Empty = the callsign.")}</small></label></div>
+    <label>${LG("Tipo de aplicación", "App type")}<select name="tipo">${Object.entries(MOV_TIPO).map(([k, t]) => `<option value="${k}" ${k === u.tipo ? "selected" : ""}>${esc(LG(t[0], t[1]))} — ${esc(t[2])} (${esc(LG(t[3], t[4]))})</option>`).join("")}</select>
+      <small>${LG("QSO One necesita el tipo Radio.", "QSO One needs the Radio type.")}${nuevo ? "" : " " + LG("Al cambiar el tipo se conserva la contraseña, pero la aplicación que usa ahora podría dejar de entrar.", "Changing the type keeps the password, but the app they use now might stop connecting.")}</small></label>
+    <label>${nuevo ? LG("Contraseña", "Password") : LG("Contraseña nueva", "New password")}<div class="row gap mov-clave"><input name="clave" value="${nuevo ? esc(st.sugerida) : ""}" minlength="10" maxlength="40" pattern="[-A-Za-z0-9._@%+!]{10,40}" ${nuevo ? "required" : ""} placeholder="${nuevo ? "" : LG("Vacía = no cambiarla", "Empty = keep it")}" autocomplete="off" spellcheck="false" autocapitalize="off">
+      <button type="button" class="btn sm" id="movGen">🎲 ${LG("Generar", "Generate")}</button></div><small>${LG("De 10 a 40 letras, números o . _ @ % + ! -", "10 to 40 letters, numbers or . _ @ % + ! -")}</small></label>
+    <div class="modal-actions"><button type="button" class="btn" id="movNo">${LG("Cancelar", "Cancel")}</button><button class="btn primary">${nuevo ? LG("Crear acceso", "Create access") : LG("Guardar", "Save")}</button></div></form>`);
+  const f = $("#movForm");
+  $("#movNo").onclick = closeModal;
+  $("#movGen").onclick = () => {
+    const L = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789", r = new Uint32Array(14);
+    crypto.getRandomValues(r);
+    f.clave.value = Array.from(r, (x) => L[x % L.length]).join("");
+  };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const b = f.querySelector("button.primary"); if (b.disabled) return;
+    b.disabled = true;
+    try {
+      const r = await api("api/moviles", { method: "POST", json: { antes: nuevo ? "" : u.usuario, usuario: f.usuario.value.trim(),
+        indicativo: f.indicativo.value.trim(), tipo: f.tipo.value, clave: f.clave.value } });
+      const conClave = nuevo || f.clave.value || f.tipo.value !== u.tipo;
+      closeModal(); movHecho(r, nuevo ? LG("Acceso creado", "Access created") : LG("Acceso guardado", "Access saved"));
+      if (conClave) movDatos(r.usuario);
+    } catch (err) { b.disabled = false; toast(err.message, true); }
+  };
+}
+async function movDatos(usuario) {
+  let d;
+  try { d = await api("api/moviles/datos", { method: "POST", json: { usuario } }); } catch (e) { toast(e.message, true); return; }
+  const st = S.mov, radio = d.tipo === "radio";
+  const filas = [[LG("Servidor", "Host"), movHost()], [LG("Puerto", "Port"), st.puerto], [LG("Nodo", "Node"), st.nodo],
+    [LG("Usuario", "Username"), d.usuario], [LG("Contraseña", "Password"), d.clave], ["Caller ID", d.indicativo || d.usuario]]
+    .concat(radio ? [["Called Context", MOV_CTX.radio]] : []);
+  const pasos = radio ? [
+    ["QSO One", LG("Networks → IAX Direct → Add Credential, y copia estos datos. Conviene usar la versión 2.6.0 o más nueva.", "Networks → IAX Direct → Add Credential, then copy these details. Version 2.6.0 or newer is best.")],
+    ["DVSwitch Mobile", LG("Cuenta IAX2 (modo IAXRpt) con estos datos; Caller Number: 0 y marca Phone Mode.", "IAX2 account (IAXRpt mode) with these details; Caller Number: 0 and check Phone Mode.")],
+  ] : [["Zoiper", LG(`Cuenta IAX2 con estos datos; para entrar marca ${st.nodo}.`, `IAX2 account with these details; dial ${st.nodo} to connect.`)]];
+  const texto = [LG(`Acceso al nodo ${st.nodo}`, `Access to node ${st.nodo}`), ...filas.map(([k, v]) => `${k}: ${v}`), "", ...pasos.map(([a, t]) => `${a}: ${t}`)].join("\n");
+  openModal(LG("Datos de conexión de ", "Connection details for ") + (d.indicativo || d.usuario), `<div translate="no">
+    <dl class="mov-datos">${filas.map(([k, v]) => `<dt>${esc(k)}</dt><dd><code>${esc(String(v))}</code></dd>`).join("")}</dl>
+    ${pasos.map(([a, t]) => `<p><b>${esc(a)}:</b> ${esc(t)}</p>`).join("")}
+    <p class="muted">${LG("Mándaselos solo a esa persona, por un medio privado.", "Send them only to that person, over a private channel.")}</p>
+    <div class="modal-actions"><button type="button" class="btn" id="movNo">${LG("Cerrar", "Close")}</button><button type="button" class="btn primary" id="movCopiar">📋 ${LG("Copiar todo", "Copy all")}</button></div></div>`);
+  $("#movNo").onclick = closeModal;
+  $("#movCopiar").onclick = async () => {
+    try { await navigator.clipboard.writeText(texto); }
+    catch {                                   // sin https no hay portapapeles
+      const t = document.createElement("textarea");
+      t.value = texto; $("#modalBody").appendChild(t); t.select();
+      const bien = document.execCommand("copy"); t.remove();
+      if (!bien) return toast(LG("No se pudo copiar: selecciónalo a mano", "Couldn't copy: select it by hand"), true);
+    }
+    toast(LG("Datos copiados", "Details copied"));
+  };
+}
+$("#movBox").addEventListener("input", (e) => {
+  if (e.target.id !== "movBuscar") return;
+  // Que buscar no borre lo que se esté escribiendo en la dirección
+  const h = $("#movHost").value, p = $("#movPuerto").value;
+  S.movQ = e.target.value; renderMoviles();
+  $("#movHost").value = h; $("#movPuerto").value = p;
+});
+// Están dentro del formulario de Ajustes: Enter aquí no debe guardar los demás ajustes
+$("#movBox").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" || e.target.tagName !== "INPUT") return;
+  e.preventDefault();
+  if (e.target.id !== "movBuscar") $('#movBox [data-mov="conexion"]').click();
+});
+$("#movBox").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-mov]"); if (!b) return;
+  const a = b.dataset.mov, n = b.dataset.u, u = ((S.mov || {}).usuarios || []).find((x) => x.usuario === n);
+  if (a === "nuevo") return movEditor(null);
+  if (a === "editar" && u) return movEditor(u);
+  if (a === "datos") return movDatos(n);
+  if (a === "conexion") {
+    try { movHecho(await api("api/moviles/conexion", { method: "POST", json: { host: $("#movHost").value, puerto: $("#movPuerto").value } }), LG("Dirección guardada", "Address saved")); }
+    catch (err) { toast(err.message, true); }
+    return;
+  }
+  if (a === "borrar") {
+    if (!(await confirmBox(LG(`¿Borrar el acceso de «${n}»? Ya no podrá volver a entrar. Si está conectado ahora, sigue hasta que se desconecte.`, `Delete access for "${n}"? They won't be able to connect again. If connected now, they stay until they disconnect.`), LG("Borrar", "Delete")))) return;
+    try { movHecho(await api("api/moviles/borrar", { method: "POST", json: { usuario: n } }), LG("Acceso borrado", "Access deleted")); }
+    catch (err) { toast(err.message, true); }
+  }
+});
+
 $("#btnUserNew").onclick = () => userForm(null);
 $("#userList").onclick = async (e) => {
   const ed = e.target.closest("[data-uedit]"), del = e.target.closest("[data-udel]");

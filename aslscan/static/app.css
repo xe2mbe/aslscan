@@ -1259,3 +1259,14 @@ textarea.pron-ta { position: relative; background: transparent !important; displ
 .hlink:hover b, .hlink:focus-visible b { text-decoration: underline dotted; text-underline-offset: 3px; }
 .hm-acc { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
 .hm-acc .btn { justify-content: flex-start; }
+
+/* Ajustes → Celulares */
+.mov-con { margin-bottom: 14px; }
+.mov-con h3 { margin-top: 0; }
+.mov-barra { margin: 0 0 10px; }
+.mov-barra input { flex: 1; min-width: 180px; }
+.mov-clave input { flex: 1; min-width: 0; font-family: ui-monospace, Consolas, monospace; }
+.mov-datos { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 0 0 14px; }
+.mov-datos dt { color: var(--text3); }
+.mov-datos dd { margin: 0; overflow-wrap: anywhere; }
+.mov-datos code { user-select: all; font-size: 1rem; }
