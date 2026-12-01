@@ -137,6 +137,7 @@ Set your location in **Settings → Weather** (search the city, use 📍 My loca
 - **＋ Add command**, ✏️ edit and 🗑 delete in your node's section: run a script, links, information, node operation, macro, play an audio file, autopatch. A code can't be the start of another one or the other way around (`*8` would clash with `*81`). Template codes aren't deleted; ✏️ puts the same code in your node with another function.
 - **ASLSCAN shortcuts**: a code for 🌤 *weather now*, another for 🌎 *recent earthquakes* (last 24 h, with the limits of Settings → Alerts) and, in each announcement's editor, a code that plays it. They go through the same queue and wait for a clear channel. ASLSCAN writes and keeps those lines (marked `; ASLSCAN`) and calls `bin/aslscan-dtmf`.
 - A copy of rpt.conf is saved before each change; Asterisk reads the codes when it restarts (**Apply**, as in Tones).
+- **Changes not applied yet**: whenever rpt.conf changed after Asterisk started (a DTMF code, a tone, an announcement's code or an edit by hand over SSH), a banner on **every tab** says so, with **Apply now** for administrators. Right after saving a code, ASLSCAN asks whether to restart Asterisk now or later. Restarting waits for an announcement on the air to finish, checks the node comes back and, if it doesn't, restores the previous rpt.conf. It's also a Health item (Settings → System), so it's sent once by Telegram and again when it's applied. On HamVOIP, `astres.sh` is looked up wherever it is.
 
 ### Mobile access (QSO One, DVSwitch Mobile, iaxRpt, Zoiper)
 
@@ -363,6 +364,7 @@ Pon tu ubicación en **Ajustes → Clima** (busca la ciudad, usa 📍 Mi ubicaci
 - **＋ Agregar comando**, ✏️ editar y 🗑 borrar en la sección de tu nodo: ejecutar un script, enlaces, información, operación del nodo, macro, reproducir un audio, autopatch. Un código no puede ser el principio de otro ni al revés (`*8` chocaría con `*81`). Los de la plantilla no se borran; ✏️ pone el mismo código en tu nodo con otra función.
 - **Atajos de ASLSCAN**: un código para 🌤 *clima ahora*, otro para 🌎 *sismos recientes* (últimas 24 h, con los límites de Ajustes → Alertas) y, en el editor de cada anuncio, un código que lo transmite. Salen por la misma cola y esperan canal libre. ASLSCAN escribe y mantiene esas líneas (marcadas `; ASLSCAN`) y llama a `bin/aslscan-dtmf`.
 - Antes de cada cambio se guarda una copia de rpt.conf; Asterisk lee los códigos al reiniciarse (**Aplicar**, como en Tonos).
+- **Cambios sin aplicar**: siempre que rpt.conf cambió después de que arrancó Asterisk (un código DTMF, un tono, el código de un anuncio o una edición a mano por SSH), una franja en **todas las pestañas** lo dice, con **Aplicar ahora** para los administradores. Justo después de guardar un código, ASLSCAN pregunta si reinicia Asterisk ya o después. Al reiniciar espera a que termine un anuncio al aire, revisa que el nodo vuelva y, si no, regresa el rpt.conf anterior. También es un punto de Salud (Ajustes → Sistema): se avisa una vez por Telegram y otra cuando se aplica. En HamVOIP, `astres.sh` se busca donde esté.
 
 ### Acceso desde el celular (QSO One, DVSwitch Mobile, iaxRpt, Zoiper)
 

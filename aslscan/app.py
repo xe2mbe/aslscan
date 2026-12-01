@@ -340,7 +340,22 @@ def status(req):
                   "now": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                   "utc": dt.datetime.utcnow().strftime("%H:%M"), "ts": round(time.time(), 1),
                   "sys": sysmon.snapshot(), "version": VERSION, "envivo": live.status(),
-                  "salud": health.worst()})
+                  "salud": health.worst(), "asterisk": _asterisk_resumen()})
+
+
+def _asterisk_resumen():
+    """Cambios de rpt.conf que Asterisk aún no carga (franja en todas las pestañas)."""
+    try:
+        return rptconf.resumen(settings.load())
+    except Exception:
+        log.exception("Revisar si rpt.conf tiene cambios sin aplicar")
+        return {"disponible": False}
+
+
+@app.route("/api/asterisk/aplicar", ("POST",), rol="admin")
+def asterisk_aplicar(req):
+    """Reinicia Asterisk para que tome rpt.conf (DTMF, tonos o un cambio a mano). Espera a que no haya nada al aire."""
+    return ok(aplicando=rptconf.aplicar(settings.load(), req.user["usuario"]))
 
 
 @app.route("/api/salud")

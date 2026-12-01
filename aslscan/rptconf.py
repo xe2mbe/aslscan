@@ -336,13 +336,42 @@ def _asterisk_arranque():
         return None
 
 
-def pendiente():
-    """¿rpt.conf cambió después de que arrancó Asterisk?"""
+_pend = {"t": 0.0, "v": False}
+PEND_CACHE = 15           # s: la franja de la página pregunta seguido; no llamar a Asterisk cada vez
+
+
+def pendiente(fresco=True):
+    """¿rpt.conf cambió después de que arrancó Asterisk? (lo editó ASLSCAN o alguien a mano)"""
+    if not fresco and time.time() - _pend["t"] < PEND_CACHE:
+        return _pend["v"]
     t = _asterisk_arranque()
     try:
-        return t is not None and os.path.getmtime(RPT_CONF) > t + 2
+        v = t is not None and os.path.getmtime(RPT_CONF) > t + 2
     except OSError:
-        return False
+        v = False
+    _pend.update(t=time.time(), v=v)
+    return v
+
+
+def resumen(cfg):
+    """Para la franja de todas las pestañas y la salud: ¿hay cambios sin aplicar, se pueden aplicar desde aquí
+    y cómo va la última vez que se aplicaron?"""
+    if backends.kind(cfg) != "asl" or not os.path.exists(RPT_CONF):
+        return {"disponible": False}
+    ap = dict(_aplicar)
+    if ap.get("estado") in ("ok", "error") and time.time() - (ap.get("t") or 0) > 600:
+        ap = {}                  # el resultado de la última vez se deja de mostrar a los 10 min
+    return {"disponible": True, "pendiente": pendiente(fresco=False), "puede": bool(_comando_reinicio()),
+            "aplicando": ap}
+
+
+def _astres():
+    """astres.sh de HamVOIP, donde esté."""
+    for p in (shutil.which("astres.sh"), "/usr/local/sbin/astres.sh", "/usr/sbin/astres.sh",
+              "/usr/local/bin/astres.sh", "/usr/bin/astres.sh"):
+        if p and os.path.isfile(p) and os.access(p, os.X_OK):
+            return p
+    return None
 
 
 def _comando_reinicio():
@@ -351,8 +380,11 @@ def _comando_reinicio():
                                                  "/usr/lib/systemd/system/asterisk.service"))
     # HamVOIP: Asterisk no es servicio de systemd y se reinicia con astres.sh (el programa corre como root).
     # Un ASL3 migrado puede conservar un astres.sh viejo: ahí manda el servicio.
-    if not servicio and os.path.exists("/usr/local/sbin/astres.sh"):
-        return ["/usr/local/sbin/astres.sh"] if _euid() == 0 else None
+    astres = None if servicio else _astres()
+    if astres:
+        return [astres] if _euid() == 0 else None
+    if not servicio and not shutil.which("systemctl"):
+        return None
     sc = shutil.which("systemctl") or "/usr/bin/systemctl"
     if _euid() == 0:
         return [sc, "restart", "asterisk"]
@@ -394,10 +426,20 @@ def aplicar(cfg, usuario):
 
     def work():
         try:
+            # Nunca a media transmisión: si hay un anuncio al aire, espera a que termine (hasta 10 min)
+            from . import anuncios
+            fin = time.time() + 600
+            while anuncios.emisor.al_aire() and time.time() < fin:
+                _aplicar.update(mensaje="Esperando a que termine el anuncio al aire…")
+                time.sleep(2)
+            if anuncios.emisor.al_aire():
+                raise RuntimeError("Hay un anuncio al aire desde hace más de 10 min: no reinicié Asterisk")
+            _aplicar.update(mensaje="Reiniciando Asterisk…")
             log.warning("%s reinicia Asterisk para aplicar los cambios de rpt.conf", usuario)
             _reiniciar()
             if _nodo_arriba(nodo):
                 _aplicar.update(estado="ok", mensaje="Listo: Asterisk reinició con los cambios", t=time.time())
+                _pend.update(t=0.0)
                 try:
                     os.remove(SEGURO)
                 except OSError:
@@ -416,4 +458,5 @@ def aplicar(cfg, usuario):
             log.exception("Aplicar cambios de rpt.conf")
             _aplicar.update(estado="error", mensaje=str(e), t=time.time())
     threading.Thread(target=work, daemon=True, name="aslscan-aplicar").start()
+    _pend.update(t=0.0)
     return dict(_aplicar)
