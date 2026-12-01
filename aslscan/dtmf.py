@@ -79,8 +79,9 @@ _hilo = {"t": None}
 
 
 # ── Leer ─────────────────────────────────────────────────────────────────────
-def _leer_conf():
-    with open(rptconf.RPT_CONF, encoding="utf-8", errors="replace", newline="") as f:
+def _leer_conf(errores="replace"):
+    """Para volver a escribirlo se lee con «surrogateescape»: lo que no es UTF-8 queda igual. Para la página, «replace»."""
+    with open(rptconf.RPT_CONF, encoding="utf-8", errors=errores, newline="") as f:
         return f.read()
 
 
@@ -229,7 +230,7 @@ def _cambiar(quitar=(), poner=()):
         raise ValueError(st.get("motivo") or "No disponible")
     sec = st["seccion"]
     with rptconf._lock:
-        original = _leer_conf()
+        original = _leer_conf("surrogateescape")
         eol = "\r\n" if "\r\n" in original else "\n"
         lineas = original.splitlines()
         quitar = {q.upper() for q in quitar} | {c.upper() for c, _v, _k in poner}

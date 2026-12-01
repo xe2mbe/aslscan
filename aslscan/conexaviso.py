@@ -171,7 +171,8 @@ def _telegram(ev, d, plantilla):
         txt += "\n<i>{}</i>".format(notify.esc(extra))
     if ev == "desconexion" and d["duracion"]:
         txt += "\n⏱ {}".format(notify.esc(d["duracion"]))
-    notify.send("conexion", txt, dedupe="cxa:{}:{}:{}".format(ev, d["mi_nodo"], d["nodo"]))
+    # Los repetidos ya se filtraron en evento() (REPETIR_SEG); sin la hora, notify callaría 15 min
+    notify.send("conexion", txt, dedupe="cxa:{}:{}:{}:{}".format(ev, d["mi_nodo"], d["nodo"], int(time.time())))
 
 
 def ejemplo(cfg, ev, nodo="2000", local=None):
@@ -214,7 +215,7 @@ def cambiar_telemetria(cfg, apagar):
         return t
     nodo = t["nodo"]
     with rptconf._lock:
-        with open(rptconf.RPT_CONF, encoding="utf-8", errors="replace", newline="") as f:
+        with open(rptconf.RPT_CONF, encoding="utf-8", errors="surrogateescape", newline="") as f:
             original = f.read()
         eol = "\r\n" if "\r\n" in original else "\n"
         lineas = original.splitlines()
