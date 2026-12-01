@@ -775,7 +775,8 @@ function renderAsterisk(a) {
   }
   box.classList.add("new");
   const admin = isAdmin();
-  box.innerHTML = `<div class="upd-head"><div><b>⚠ ${LG("rpt.conf tiene cambios que Asterisk todavía no carga", "rpt.conf has changes Asterisk hasn't loaded yet")}</b>
+  const fallo = ap.estado === "error" ? `<div class="err" style="margin-top:4px">❌ ${esc(ap.mensaje || "")}</div>` : "";
+  box.innerHTML = `<div class="upd-head"><div><b>⚠ ${LG("rpt.conf tiene cambios que Asterisk todavía no carga", "rpt.conf has changes Asterisk hasn't loaded yet")}</b>${fallo}
       <div class="muted" style="font-size:.84rem">${LG("Los códigos DTMF y los tonos nuevos funcionan hasta reiniciar Asterisk. Los enlaces se cortan unos segundos y se reconectan solos; si hay un anuncio al aire, espera a que termine.", "New DTMF codes and tones work only after Asterisk restarts. Links drop for a few seconds and reconnect by themselves; if an announcement is on the air, it waits for it to finish.")}</div></div>
     ${admin ? (a.puede ? `<button type="button" class="btn sm primary" id="astAplicar">${LG("Aplicar ahora", "Apply now")}</button>`
       : `<span class="muted">${LG("Este nodo no permite reiniciar Asterisk desde la página: hazlo desde la terminal.", "This node can't restart Asterisk from the page: do it from the terminal.")}</span>`)

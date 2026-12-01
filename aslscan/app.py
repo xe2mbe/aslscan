@@ -346,6 +346,7 @@ def status(req):
 def _asterisk_resumen():
     """Cambios de rpt.conf que Asterisk aún no carga (franja en todas las pestañas)."""
     try:
+        from . import rptconf
         return rptconf.resumen(settings.load())
     except Exception:
         log.exception("Revisar si rpt.conf tiene cambios sin aplicar")
@@ -355,6 +356,7 @@ def _asterisk_resumen():
 @app.route("/api/asterisk/aplicar", ("POST",), rol="admin")
 def asterisk_aplicar(req):
     """Reinicia Asterisk para que tome rpt.conf (DTMF, tonos o un cambio a mano). Espera a que no haya nada al aire."""
+    from . import rptconf
     return ok(aplicando=rptconf.aplicar(settings.load(), req.user["usuario"]))
 
 
