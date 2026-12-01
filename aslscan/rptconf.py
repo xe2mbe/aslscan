@@ -336,20 +336,22 @@ def _asterisk_arranque():
         return None
 
 
-_pend = {"t": 0.0, "v": False}
+_pend = {"t": 0.0, "v": False, "mtime": None}
 PEND_CACHE = 15           # s: la franja de la página pregunta seguido; no llamar a Asterisk cada vez
 
 
 def pendiente(fresco=True):
-    """¿rpt.conf cambió después de que arrancó Asterisk? (lo editó ASLSCAN o alguien a mano)"""
-    if not fresco and time.time() - _pend["t"] < PEND_CACHE:
+    """¿rpt.conf cambió después de que arrancó Asterisk? (lo editó ASLSCAN o alguien a mano)
+    Lo guardado vale solo mientras rpt.conf no cambie: justo después de guardar un código se vuelve a revisar."""
+    try:
+        mtime = os.path.getmtime(RPT_CONF)
+    except OSError:
+        return False
+    if not fresco and mtime == _pend["mtime"] and time.time() - _pend["t"] < PEND_CACHE:
         return _pend["v"]
     t = _asterisk_arranque()
-    try:
-        v = t is not None and os.path.getmtime(RPT_CONF) > t + 2
-    except OSError:
-        v = False
-    _pend.update(t=time.time(), v=v)
+    v = t is not None and mtime > t + 2
+    _pend.update(t=time.time(), v=v, mtime=mtime)
     return v
 
 
