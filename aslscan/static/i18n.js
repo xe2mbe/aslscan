@@ -368,6 +368,13 @@
     "Alertas": "Alerts",
     // Ajustes → Avisos de conexión
     "Avisos de conexión": "Connection alerts",
+    "Silencio al inicio (s)": "Silence at the start (s)", "Silencio al final (s)": "Silence at the end (s)",
+    "Con el PTT ya arriba, antes de la voz: para que el transmisor y los repetidores enganchen y no se coman el principio. Por omisión 1.":
+      "With PTT already up, before the voice: so the transmitter and repeaters key up without eating the beginning. Default 1.",
+    "Después de la voz, antes de soltar el PTT: para que no se corte lo último. Por omisión 0.5.":
+      "After the voice, before releasing PTT: so the end isn't cut. Default 0.5.",
+    "Valen para todo lo que sale al aire: anuncios (y cada tramo de los que vienen de una dirección), alertas, la biblioteca y los avisos de conexión. Cuentan para la duración máxima: la voz puede durar lo que queda.":
+      "They apply to everything that goes on the air: announcements (and each part of those from an address), alerts, the library and connection alerts. They count toward the maximum length: the voice can use what's left.",
     "Cuando un nodo se conecta o se desconecta, ASLSCAN puede decirlo con voz en el radio de este nodo y avisarte por Telegram. Se da cuenta con el historial de conexiones (cada 3 s), así que funciona aunque la conexión no pase por ASLSCAN: DTMF por radio, otro nodo que se conecta a ti, el startup_macro…":
       "When a node connects or disconnects, ASLSCAN can say it by voice on this node's radio and tell you on Telegram. It notices through the connection history (every 3 s), so it works even if the connection doesn't go through ASLSCAN: DTMF over the radio, another node connecting to you, the startup_macro…",
     "🔔 Avisar las conexiones y desconexiones": "🔔 Announce connections and disconnections",

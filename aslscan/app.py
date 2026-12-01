@@ -621,7 +621,7 @@ def tonos_aplicar(req):
 
 # ── Ajustes ──────────────────────────────────────────────────────────────────
 NUM_KEYS = {"ab_keep": int, "ab_recv_keep": int, "hub_alerta_min": int, "azure_rate": int, "azure_pitch": int,
-            "anuncio_max_seg": int, "anuncio_max_chars": int,
+            "anuncio_max_seg": int, "anuncio_max_chars": int, "ptt_on_delay": float, "ptt_off_delay": float,
             "eleven_stability": int, "eleven_similarity": int, "eleven_speed": int}
 BOOL_KEYS = {"rc_on", "tg_enabled", "tg_on_backup", "tg_on_health", "tg_bot_on", "ab_tg_on", "hub_on", "tg_on_nodes",
              "ab_enabled", "ab_node_on", "ab_cloud_on", "ab_sin_claves_nodo", "ab_sin_claves_nube", "ab_sin_claves_tg", "al_clima_on", "al_pron_on", "al_pron_tormenta", "al_sismo_on",
@@ -685,6 +685,11 @@ def ajustes_save(req):
     lo, hi = anuncios.MAX_SEG_RANGO
     if "anuncio_max_seg" in upd and not lo <= upd["anuncio_max_seg"] <= hi:
         raise ValueError("Duración máxima de un anuncio: de {} a {} s".format(lo, hi))
+    for k, nombre in (("ptt_on_delay", "Silencio al inicio"), ("ptt_off_delay", "Silencio al final")):
+        if k in upd:
+            if not 0 <= upd[k] <= anuncios.SILENCIO_MAX:
+                raise ValueError("{}: de 0 a {:g} s".format(nombre, anuncios.SILENCIO_MAX))
+            upd[k] = round(upd[k], 1)
     lo, hi = anuncios.MAX_CHARS_RANGO
     if "anuncio_max_chars" in upd and not lo <= upd["anuncio_max_chars"] <= hi:
         raise ValueError("Caracteres máximos de un anuncio: de {} a {}".format(lo, hi))
