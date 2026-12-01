@@ -39,6 +39,7 @@ _vivos = {}               # (local, remoto) → dict con id, establecida, seg, v
 _intentos = {}            # (local, remoto) → (t, origen)
 _cierres = {}             # (local, remoto | "*") → (t, origen)
 _listo = False
+_primera = [True]         # la primera vuelta después de arrancar no avisa (lo que ya estaba no es nuevo)
 
 
 def init():
@@ -143,6 +144,7 @@ def vuelta():
         log.debug("Sin lectura del nodo: %s", e)
         return
     ahora = time.time()
+    avisos = []
     with _lock, db.conn() as c:
         vistos = set()
         revisados = {loc for _, loc, _ in actuales}
@@ -169,9 +171,10 @@ def vuelta():
                     if est:
                         inicio = ahora - seg if seg else ahora
                         rid = _insertar(c, sistema, loc, e, inicio, origen=origen)
+                        avisos.append(("conexion", loc, key[1], e.get("direccion") or "", None))
                         _vivos[key] = {"id": rid, "establecida": True, "seg": seg, "inicio": inicio,
                                        "visto": ahora, "escrito": ahora, "modo": e.get("modo") or "",
-                                       "sistema": sistema}
+                                       "sistema": sistema, "dir": e.get("direccion") or ""}
                     else:
                         _vivos[key] = {"id": None, "establecida": False, "seg": seg, "inicio": ahora,
                                        "visto": ahora, "escrito": ahora, "e": dict(e), "sistema": sistema,
@@ -182,9 +185,10 @@ def vuelta():
                     if est:                              # terminó de conectar
                         inicio = ahora - seg if seg else v["inicio"]
                         rid = _insertar(c, sistema, loc, e, inicio, origen=origen or v.get("origen", ""))
+                        avisos.append(("conexion", loc, key[1], e.get("direccion") or "", None))
                         _vivos[key] = {"id": rid, "establecida": True, "seg": seg, "inicio": inicio,
                                        "visto": ahora, "escrito": ahora, "modo": e.get("modo") or "",
-                                       "sistema": sistema}
+                                       "sistema": sistema, "dir": e.get("direccion") or ""}
                     v["visto"] = ahora
                     continue
                 # Ya establecida: ¿se reinició el contador? (se cayó y volvió entre dos vueltas)
@@ -211,6 +215,7 @@ def vuelta():
                 _cerrar(c, v["id"], v["visto"], nota="aprox")
             elif v["establecida"]:
                 _cerrar(c, v["id"], ahora, cerro=_quien_cerro(key, ahora))
+                avisos.append(("desconexion", key[0], key[1], v.get("dir", ""), ahora - v["inicio"]))
             else:
                 e = v.get("e") or {"nodo": key[1]}
                 _intentos.pop(key, None)
@@ -227,6 +232,12 @@ def vuelta():
         for k, (t, _) in list(_cierres.items()):
             if ahora - t > 60:
                 _cierres.pop(k)
+    # Avisos de conexión (voz / Telegram), fuera del candado; la primera vuelta no avisa
+    primera, _primera[0] = _primera[0], False
+    if avisos and not primera:
+        from . import conexaviso
+        for a in avisos:
+            conexaviso.evento(*a)
 
 
 def _limpiar():

@@ -32,6 +32,7 @@ _lock = threading.Lock()
 # Qué se avisa (claves de settings) y su valor por defecto
 KINDS = {
     "respaldo": "tg_on_backup",      # respaldo automático fallido
+    "conexion": "cxa_tg",            # avisos de conexión (conexaviso.py; también exige cxa_on)
     "salud": "tg_on_health",         # SD, voltaje, temperatura, disco (health.py)
     "nodos": "tg_on_nodes",          # un nodo dejó de reportar al hub (o volvió)
 }
