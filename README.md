@@ -131,6 +131,8 @@ Set your location in **Settings → Weather** (search the city, use 📍 My loca
 
 ### DTMF commands
 
+**Settings → Connection alerts**: when a node connects or disconnects, ASLSCAN can say it by voice on this node's radio (local only, waiting for a clear channel) and send it by Telegram. Each event has its own checkbox and phrase: ↘ *another node connected to mine*, ↗ *my node connected to another* and 🔌 *a node disconnected*. Phrases take `{indicativo}`, `{ubicacion}`, `{descripcion}`, `{nodo}`, `{mi_nodo}` and `{duracion}` (from the AllStar node list, `astdb.txt`); what isn't known is dropped without stray commas, and the voice says node numbers digit by digit. **▶** plays a phrase before saving. It hangs off the connection history (every 3 s), so it doesn't touch rpt.conf, it sees connections that don't go through ASLSCAN and it can live next to HAMNA's. The same node with the same event isn't repeated within 60 s. **The ASL announcement** («node 2000 connected to node…») can be turned off from there: it sets `telemdefault = 0` in your node's section (a copy of rpt.conf is saved first) and puts back what was there when turned on again; it works after restarting Asterisk.
+
 **Settings → DTMF** (AllStar nodes) lists every code the node answers to: those from the ASL template (`[functions-main]`) and your node's own section (e.g. `[functions59624]`), each one explained in plain words, with its script or comment, and marked when it's risky (restart Asterisk, autopatch) or clashes with another code.
 
 - **▶ Test** runs it as if it were dialed from the radio (`rpt fun`).
@@ -357,6 +359,8 @@ Pon tu ubicación en **Ajustes → Clima** (busca la ciudad, usa 📍 Mi ubicaci
 - Salen por la misma cola que los anuncios, antes que ellos, y esperan canal libre; solo RF o RF + Net. **Programación → Alertas** muestra la lectura contra cada límite, lo que trae el pronóstico, los sismos que cumplen tus límites y las alertas enviadas, con **↻ Revisar ahora**. En Ajustes hay ejemplos para **▶ Escuchar**.
 
 ### Comandos DTMF
+
+**Ajustes → Avisos de conexión**: cuando un nodo se conecta o se desconecta, ASLSCAN puede decirlo con voz en el radio de este nodo (solo local, esperando canal libre) y mandarlo por Telegram. Cada evento tiene su casilla y su frase: ↘ *otro nodo se conectó al mío*, ↗ *mi nodo se conectó a otro* y 🔌 *se desconectó un nodo*. Las frases llevan `{indicativo}`, `{ubicacion}`, `{descripcion}`, `{nodo}`, `{mi_nodo}` y `{duracion}` (de la lista de nodos de AllStar, `astdb.txt`); lo que no se sabe se quita sin dejar comas sueltas y la voz dice los números de nodo dígito por dígito. **▶** hace oír la frase antes de guardar. Se cuelga del historial de conexiones (cada 3 s): no toca rpt.conf, ve las conexiones que no pasan por ASLSCAN y convive con los avisos de HAMNA. El mismo nodo con el mismo evento no se repite antes de 60 s. **El anuncio de ASL** («node 2000 connected to node…») se puede apagar desde ahí: pone `telemdefault = 0` en la sección de tu nodo (antes guarda una copia de rpt.conf) y al encenderlo regresa lo que había; funciona al reiniciar Asterisk.
 
 **Ajustes → DTMF** (nodos AllStar) muestra todos los códigos que entiende el nodo: los de la plantilla de ASL (`[functions-main]`) y los de la sección de tu nodo (p. ej. `[functions59624]`), cada uno explicado en palabras, con su script o comentario, y marcado si es de cuidado (reiniciar Asterisk, autopatch) o si choca con otro código.
 

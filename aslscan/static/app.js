@@ -470,6 +470,7 @@ function showSet(k) {
   if (k === "voz") { loadVoz(); loadPron(); }
   if (k === "clima") loadClima();
   if (k === "alertas") loadAlertasSet();
+  if (k === "cxa") loadCxa();
   if (k === "dtmf") loadDtmf();
   if (k === "sistema") loadHubSt();
 }
@@ -3413,6 +3414,60 @@ $("#btnAlEj").onclick = async () => {
   } catch (e) { toast(e.message, true); } finally { busy(b, false); }
 };
 
+/* ── Ajustes → Avisos de conexión (conexaviso.py) ────────────────────────────
+   Las casillas y frases se guardan con la barra de Ajustes; aquí, los ejemplos, ▶ escuchar y
+   el anuncio robótico de ASL (telemdefault), que cambia rpt.conf y se aplica al reiniciar Asterisk. */
+async function loadCxa() {
+  let d;
+  try { d = await api("api/conexion-avisos"); } catch (e) { $("#cxaTelem").textContent = e.message; return; }
+  S.cxa = d;
+  for (const ev of ["entrante", "saliente", "desconexion"]) {
+    const inp = $(`#setForm [name="cxa_frase_${ev}"]`);
+    inp.placeholder = d.fabrica[ev];
+    $(`.cxa-ev[data-ev="${ev}"] .cxa-ej`).textContent = LG("Así queda: ", "Result: ") + "«" + d.ejemplos[ev].texto + "»";
+  }
+  renderCxaTelem(d.telemetria);
+}
+function renderCxaTelem(t) {
+  const box = $("#cxaTelem");
+  if (!t || !t.disponible) { box.innerHTML = esc((t && t.motivo) || ""); return; }
+  const donde = t.seccion && t.seccion !== t.nodo ? LG(` (viene de la plantilla [${t.seccion}])`, ` (from template [${t.seccion}])`) : "";
+  box.innerHTML = `<p style="margin:0 0 8px">${LG("Es la telemetría de app_rpt: «node 2 0 0 0 connected to node…». ", "It's app_rpt's telemetry: «node 2 0 0 0 connected to node…». ")}
+      ${t.apagado ? LG("<b>Está apagada</b> en este nodo (telemdefault = 0).", "<b>It's off</b> on this node (telemdefault = 0).")
+        : LG(`<b>Está encendida</b>: telemdefault = ${esc(t.valor)}${esc(donde)}.`, `<b>It's on</b>: telemdefault = ${esc(t.valor)}${esc(donde)}.`)}
+      ${LG("Al apagarla también se callan las confirmaciones de los comandos DTMF y los anuncios de otros nodos enlazados no cambian (eso lo decide cada nodo).", "Turning it off also silences DTMF command confirmations; what other linked nodes announce doesn't change (each node decides).")}</p>
+    <button type="button" class="btn sm ${t.apagado ? "" : "danger"}" id="cxaTelemBtn">${t.apagado ? LG("Regresar el anuncio de ASL", "Bring back the ASL announcement") : LG("Apagar el anuncio de ASL", "Turn off the ASL announcement")}</button>
+    <small class="muted" style="display:block;margin-top:6px">${LG("Cambia rpt.conf (se guarda una copia antes) y funciona al reiniciar Asterisk.", "Changes rpt.conf (a copy is saved first) and works after Asterisk restarts.")}</small>`;
+  $("#cxaTelemBtn").onclick = async () => {
+    const apagar = !t.apagado;
+    try {
+      const r = await run(() => api("api/conexion-avisos/telemetria", { method: "POST", json: { apagar } }),
+        apagar ? LG("Anuncio de ASL apagado en rpt.conf", "ASL announcement turned off in rpt.conf") : LG("Anuncio de ASL regresado en rpt.conf", "ASL announcement restored in rpt.conf"));
+      renderCxaTelem(r.telemetria);
+      ofrecerAplicar(apagar ? LG("Apagar el anuncio de ASL", "Turning off the ASL announcement") : LG("Regresar el anuncio de ASL", "Restoring the ASL announcement"));
+    } catch {}
+  };
+}
+$("#setForm").addEventListener("input", (e) => {
+  const m = (e.target.name || "").match(/^cxa_frase_(\w+)$/);
+  if (!m) return;
+  clearTimeout(S.cxaT);
+  S.cxaT = setTimeout(async () => {
+    const ej = $(`.cxa-ev[data-ev="${m[1]}"] .cxa-ej`);
+    try { const r = await api("api/conexion-avisos/ejemplo", { method: "POST", json: { evento: m[1], frase: e.target.value } }); ej.textContent = LG("Así queda: ", "Result: ") + "«" + r.texto + "»"; ej.classList.remove("err"); }
+    catch (err) { ej.textContent = err.message; ej.classList.add("err"); }
+  }, 400);
+});
+$("#setForm").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-cxa-oir]"); if (!b) return;
+  const ev = b.dataset.cxaOir;
+  busy(b, true, "…");
+  try {
+    const r = await api("api/conexion-avisos/ejemplo", { method: "POST", json: { evento: ev, frase: $(`#setForm [name="cxa_frase_${ev}"]`).value, oir: true } });
+    const a = $("#cxaAudio"); a.src = r.url; a.play().catch(() => {});
+  } catch (err) { toast(err.message, true); }
+  finally { busy(b, false); }
+});
 /* ── Ajustes → DTMF (funciones de rpt.conf) ──────────────────────────────── */
 const DTMF_TIPOS = [["cmd", "Ejecutar un comando o script", "Run a command or script"], ["ilink", "Enlaces (conectar, desconectar…)", "Links (connect, disconnect…)"],
   ["status", "Información (ID, hora, versión…)", "Information (ID, time, version…)"], ["cop", "Operación del nodo", "Node operation"],

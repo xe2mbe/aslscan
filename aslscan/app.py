@@ -14,7 +14,7 @@ import urllib.parse
 import uuid
 from pathlib import Path
 
-from . import VERSION, alertas, anuncios, auth, clima, dtmf, horas, pronuncia, tz, autobackup, backends, backup, health, db, links, moviles, notify, paths, sessions, settings, sysmon, tts, updates
+from . import VERSION, alertas, anuncios, auth, clima, conexaviso, dtmf, horas, pronuncia, tz, autobackup, backends, backup, health, db, links, moviles, notify, paths, sessions, settings, sysmon, tts, updates
 from .live import live
 from .web import App, HTTPError, Response, jsonr, send_file
 
@@ -353,6 +353,38 @@ def _asterisk_resumen():
         return {"disponible": False}
 
 
+@app.route("/api/conexion-avisos", rol="admin")
+def cxa_estado(req):
+    """Ajustes → Avisos de conexión: ejemplos de cada frase con lo guardado y el anuncio de ASL."""
+    cfg = settings.load()
+    return ok(ejemplos={ev: conexaviso.ejemplo(cfg, ev) for ev in conexaviso.EVENTOS},
+              fabrica=conexaviso.FRASES, variables=conexaviso.VARIABLES, telemetria=conexaviso.telemetria(cfg))
+
+
+@app.route("/api/conexion-avisos/ejemplo", ("POST",), rol="admin")
+def cxa_ejemplo(req):
+    """Cómo queda una frase antes de guardarla (y, si se pide, cómo suena)."""
+    b = req.json()
+    ev = b.get("evento")
+    if ev not in conexaviso.EVENTOS:
+        raise ValueError("Evento inválido")
+    cfg = settings.load()
+    cfg = dict(cfg, **{conexaviso.clave_frase(ev): conexaviso.validar_frase(b.get("frase"))})
+    ej = conexaviso.ejemplo(cfg, ev, str(b.get("nodo") or "2000").strip()[:12])
+    if b.get("oir"):
+        nombre, _dicho, dur = anuncios.vista_previa(ej["voz"], cfg, None)
+        ej.update(url="api/tmp/" + nombre, duracion=round(dur, 1))
+    return ok(**ej)
+
+
+@app.route("/api/conexion-avisos/telemetria", ("POST",), rol="admin")
+def cxa_telemetria(req):
+    """Apagar (telemdefault = 0) o regresar el anuncio de conexión de ASL. Cambia rpt.conf: se aplica al reiniciar."""
+    t = conexaviso.cambiar_telemetria(settings.load(), bool(req.json().get("apagar")))
+    log.info("%s %s el anuncio de conexión de ASL", req.user["usuario"], "apagó" if t.get("apagado") else "encendió")
+    return ok(telemetria=t)
+
+
 @app.route("/api/asterisk/aplicar", ("POST",), rol="admin")
 def asterisk_aplicar(req):
     """Reinicia Asterisk para que tome rpt.conf (DTMF, tonos o un cambio a mano). Espera a que no haya nada al aire."""
@@ -592,7 +624,8 @@ NUM_KEYS = {"ab_keep": int, "ab_recv_keep": int, "hub_alerta_min": int, "azure_r
             "anuncio_max_seg": int, "anuncio_max_chars": int,
             "eleven_stability": int, "eleven_similarity": int, "eleven_speed": int}
 BOOL_KEYS = {"rc_on", "tg_enabled", "tg_on_backup", "tg_on_health", "tg_bot_on", "ab_tg_on", "hub_on", "tg_on_nodes",
-             "ab_enabled", "ab_node_on", "ab_cloud_on", "ab_sin_claves_nodo", "ab_sin_claves_nube", "ab_sin_claves_tg", "al_clima_on", "al_pron_on", "al_pron_tormenta", "al_sismo_on"}
+             "ab_enabled", "ab_node_on", "ab_cloud_on", "ab_sin_claves_nodo", "ab_sin_claves_nube", "ab_sin_claves_tg", "al_clima_on", "al_pron_on", "al_pron_tormenta", "al_sismo_on",
+             "cxa_on", "cxa_voz", "cxa_tg", "cxa_entrante", "cxa_saliente", "cxa_desconexion"}
 AL_NUM = ("al_viento", "al_racha", "al_lluvia", "al_presion", "al_calor", "al_frio", "al_repetir_min", "al_pron_horas",
           "al_pron_prob", "al_pron_mm", "al_pron_racha", "al_pron_calor", "al_pron_frio", "al_sismo_cerca_km",
           "al_sismo_cerca_mag", "al_sismo_region_km", "al_sismo_region_mag", "al_sismo_mundo_mag", "al_sismo_repetir",
@@ -602,7 +635,8 @@ STR_KEYS = {"backend", "node", "irlp_env", "station_name", "tg_chat",
             "tts_engine", "azure_region", "azure_voice", "azure_style", "espeak_voice", "url_dominios", "url_cafile",
             "eleven_voice", "eleven_voice_name", "eleven_model",
             "wx_lat", "wx_lon", "wx_lugar", "wx_unidades", "wx_pws_station",
-            "al_clima_desde", "al_clima_hasta", "al_clima_destino", "al_pron_antes", "al_sismo_destino"} | set(AL_NUM)
+            "al_clima_desde", "al_clima_hasta", "al_clima_destino", "al_pron_antes", "al_sismo_destino",
+            "cxa_frase_entrante", "cxa_frase_saliente", "cxa_frase_desconexion"} | set(AL_NUM)
 SECRET_IN = ("tg_token", "ab_node_token", "hub_token", "azure_key", "eleven_key", "wx_pws_key")
 
 
@@ -626,6 +660,9 @@ def ajustes_save(req):
             upd[k] = str(v).strip()
         elif k in SECRET_IN and str(v).strip():
             upd[k] = str(v).strip()
+    for ev in conexaviso.EVENTOS:
+        if conexaviso.clave_frase(ev) in upd:
+            upd[conexaviso.clave_frase(ev)] = conexaviso.validar_frase(upd[conexaviso.clave_frase(ev)])
     if "ab_hora" in upd and not re.match(r"^([01]\d|2[0-3]):[0-5]\d$", upd["ab_hora"]):
         raise ValueError("Hora del respaldo inválida (HH:MM)")
     if "hub_alerta_min" in upd and not 0 <= upd["hub_alerta_min"] <= 1440:

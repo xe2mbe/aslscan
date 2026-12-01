@@ -194,6 +194,7 @@
           <button data-set="voz">Voz</button>
           <button data-set="clima">Clima</button>
           <button data-set="alertas">Alertas</button>
+          <button data-set="cxa">Avisos de conexión</button>
           <button data-set="telegram">Telegram</button>
           <button data-set="respaldo">Respaldo</button>
           <button data-set="sistema">Sistema</button>
@@ -367,6 +368,35 @@
                 <option value="sismo">Ejemplo: sismo</option></select>
               <button type="button" class="btn sm" id="btnAlEj">▶ Escuchar</button><audio id="alEjAudio" controls class="hidden"></audio></div>
           </fieldset>
+          <fieldset data-set="cxa" class="hidden">
+            <legend>Avisos de conexión</legend>
+            <p class="muted" style="margin-top:0">Cuando un nodo se conecta o se desconecta, ASLSCAN puede decirlo con voz en el radio de este nodo y avisarte por Telegram. Se da cuenta con el historial de conexiones (cada 3 s), así que funciona aunque la conexión no pase por ASLSCAN: DTMF por radio, otro nodo que se conecta a ti, el startup_macro…</p>
+            <label class="check"><input type="checkbox" name="cxa_on"> 🔔 Avisar las conexiones y desconexiones</label>
+            <h3>Cómo</h3>
+            <label class="check"><input type="checkbox" name="cxa_voz"> 🗣 Decirlo con voz en el radio de este nodo (con la voz de Ajustes → Voz; espera canal libre y no sale a los enlaces)</label>
+            <label class="check"><input type="checkbox" name="cxa_tg"> ✈️ Mandarlo por Telegram (al chat de Ajustes → Telegram)</label>
+            <h3>Qué y con qué frase</h3>
+            <p class="muted" style="margin-top:0">Variables: <code>{indicativo}</code> <code>{ubicacion}</code> <code>{descripcion}</code> <code>{nodo}</code> <code>{mi_nodo}</code> <code>{duracion}</code> (al desconectar). Salen de la lista de nodos de AllStar; lo que no se sepa se quita solo. La voz dice los números de nodo dígito por dígito. Vacío = la frase de fábrica.</p>
+            <div class="cxa-ev" data-ev="entrante">
+              <label class="check"><input type="checkbox" name="cxa_entrante"> ↘ Otro nodo se conectó al mío</label>
+              <div class="row gap"><input name="cxa_frase_entrante" maxlength="200" spellcheck="false"><button type="button" class="btn sm" data-cxa-oir="entrante" title="Escuchar">▶</button></div>
+              <small class="muted cxa-ej"></small>
+            </div>
+            <div class="cxa-ev" data-ev="saliente">
+              <label class="check"><input type="checkbox" name="cxa_saliente"> ↗ Mi nodo se conectó a otro</label>
+              <div class="row gap"><input name="cxa_frase_saliente" maxlength="200" spellcheck="false"><button type="button" class="btn sm" data-cxa-oir="saliente" title="Escuchar">▶</button></div>
+              <small class="muted cxa-ej"></small>
+            </div>
+            <div class="cxa-ev" data-ev="desconexion">
+              <label class="check"><input type="checkbox" name="cxa_desconexion"> 🔌 Se desconectó un nodo (entrante o saliente)</label>
+              <div class="row gap"><input name="cxa_frase_desconexion" maxlength="200" spellcheck="false"><button type="button" class="btn sm" data-cxa-oir="desconexion" title="Escuchar">▶</button></div>
+              <small class="muted cxa-ej"></small>
+            </div>
+            <audio id="cxaAudio" class="hidden"></audio>
+            <h3>El anuncio de ASL</h3>
+            <div id="cxaTelem" class="muted">…</div>
+          </fieldset>
+
           <fieldset data-set="dtmf" class="hidden">
             <legend>Comandos DTMF</legend>
             <p class="muted" style="margin-top:0">Los códigos que el nodo entiende cuando alguien los marca desde el radio (con * y el número). Están en rpt.conf: los de la plantilla de ASL no se borran, pero puedes poner el mismo código en tu nodo con otra función. Antes de cada cambio se guarda una copia de rpt.conf; Asterisk los lee al reiniciarse.</p>

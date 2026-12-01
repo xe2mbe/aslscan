@@ -1274,3 +1274,9 @@ textarea.pron-ta { position: relative; background: transparent !important; displ
 /* Cambios de rpt.conf sin aplicar: franja arriba de todas las pestañas */
 .ast-banner { margin: 0 0 14px; }
 .ast-banner .upd-head { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+
+/* Ajustes → Avisos de conexión */
+.cxa-ev { margin: 0 0 14px; }
+.cxa-ev .row input { flex: 1; min-width: 0; }
+.cxa-ej { display: block; margin-top: 4px; }
+.cxa-ej.err { color: var(--danger); }

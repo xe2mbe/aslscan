@@ -366,6 +366,19 @@
     // Ajustes → Alertas y Programación → Alertas
     "⚠ Alertas": "⚠ Alerts", "🔑 Sin claves": "🔑 Without keys", "(recomendado)": "(recommended)", "(si es otro nodo tuyo, déjalo con claves: así se puede restaurar completo)": "(if it's another node of yours, keep the keys: that way it can be fully restored)", "(Azure, ElevenLabs, Telegram, clima, códigos y acceso a la nube; al restaurarlo, el nodo conserva las suyas)": "(Azure, ElevenLabs, Telegram, weather, codes and cloud access; when restored, the node keeps its own)", "📚 Biblioteca": "📚 Library", "Buscar por nombre, notas o texto": "Search by name, notes or text", "Más recientes": "Most recent", "Por nombre": "By name", "＋ Agregar": "＋ Add", "📄 Cargar varios .txt": "📄 Load several .txt", "Una entrada por archivo, con el nombre del archivo": "One entry per file, named after the file", "Ordenar": "Sort",
     "Alertas": "Alerts",
+    // Ajustes → Avisos de conexión
+    "Avisos de conexión": "Connection alerts",
+    "Cuando un nodo se conecta o se desconecta, ASLSCAN puede decirlo con voz en el radio de este nodo y avisarte por Telegram. Se da cuenta con el historial de conexiones (cada 3 s), así que funciona aunque la conexión no pase por ASLSCAN: DTMF por radio, otro nodo que se conecta a ti, el startup_macro…":
+      "When a node connects or disconnects, ASLSCAN can say it by voice on this node's radio and tell you on Telegram. It notices through the connection history (every 3 s), so it works even if the connection doesn't go through ASLSCAN: DTMF over the radio, another node connecting to you, the startup_macro…",
+    "🔔 Avisar las conexiones y desconexiones": "🔔 Announce connections and disconnections",
+    "Cómo": "How",
+    "🗣 Decirlo con voz en el radio de este nodo (con la voz de Ajustes → Voz; espera canal libre y no sale a los enlaces)": "🗣 Say it by voice on this node's radio (with the voice in Settings → Voice; it waits for a clear channel and isn't sent to the links)",
+    "✈️ Mandarlo por Telegram (al chat de Ajustes → Telegram)": "✈️ Send it by Telegram (to the chat in Settings → Telegram)",
+    "Qué y con qué frase": "What and with which phrase",
+    "↘ Otro nodo se conectó al mío": "↘ Another node connected to mine",
+    "↗ Mi nodo se conectó a otro": "↗ My node connected to another",
+    "🔌 Se desconectó un nodo (entrante o saliente)": "🔌 A node disconnected (incoming or outgoing)",
+    "El anuncio de ASL": "The ASL announcement",
     "Alertas automáticas": "Automatic alerts",
     "El nodo avisa solo cuando hay viento fuerte, lluvia intensa, un pronóstico de tormenta o un sismo. Usan la ubicación y las unidades de Ajustes → Clima y la voz de Ajustes → Voz; esperan a que el canal esté libre y salen antes que los anuncios. Un límite vacío = esa revisión no se hace. Lo que pasa se ve en Programación → Alertas.": "The node speaks up on its own when there's strong wind, heavy rain, a storm in the forecast or an earthquake. They use the location and units from Settings → Weather and the voice from Settings → Voice; they wait for a clear channel and go before the announcements. An empty limit = that check is off. What happens shows in Schedule → Alerts.",
     "Primero pon la ubicación en Ajustes → Clima: sin ella no hay alertas.": "First set the location in Settings → Weather: without it there are no alerts.",
