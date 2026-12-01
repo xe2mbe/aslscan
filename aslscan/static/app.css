@@ -1270,3 +1270,7 @@ textarea.pron-ta { position: relative; background: transparent !important; displ
 .mov-datos dt { color: var(--text3); }
 .mov-datos dd { margin: 0; overflow-wrap: anywhere; }
 .mov-datos code { user-select: all; font-size: 1rem; }
+
+/* Cambios de rpt.conf sin aplicar: franja arriba de todas las pestañas */
+.ast-banner { margin: 0 0 14px; }
+.ast-banner .upd-head { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }

@@ -418,6 +418,7 @@ async function poll() {
   renderSys(s.sys, s.version);
   renderLive(s.envivo);
   renderHealthBadge(s.salud);
+  renderAsterisk(s.asterisk);
   if (s.ts) {
     // Hora del nodo: s.now (hora local) y s.ts (época UTC) → desfase y zona horaria
     const [d, t] = s.now.split(" "), [Y, M, D] = d.split("-").map(Number), [h, m, x] = t.split(":").map(Number);
@@ -750,6 +751,56 @@ async function loadHubSt() {
   } catch {}
 }
 const SALUD_ICO = { ok: "✅", nd: "➖", aviso: "⚠️", grave: "❌" };
+/* ── Cambios de Asterisk sin aplicar ─────────────────────────────────────────
+   Cuando rpt.conf cambió después de que arrancó Asterisk (un código DTMF, un tono o una edición a mano),
+   una franja en todas las pestañas lo dice; el administrador lo aplica desde ahí. */
+function renderAsterisk(a) {
+  const box = $("#astBanner");
+  if (!box) return;
+  S.asterisk = a || {};
+  const ap = (a && a.aplicando) || {};
+  const aplicando = ap.estado === "aplicando";
+  // En Ajustes → DTMF y → Tonos ya hay la misma franja dentro de la pantalla
+  const propia = S.tab === "ajustes" && ["dtmf", "tonos"].includes(S.setSec);
+  if (!a || !a.disponible || propia || (!a.pendiente && !aplicando && !ap.estado)) { box.classList.add("hidden"); box.innerHTML = ""; return; }
+  box.classList.remove("hidden");
+  if (aplicando) {
+    box.innerHTML = `<b>⏳ ${esc(ap.mensaje || LG("Aplicando…", "Applying…"))}</b><div class="muted" style="font-size:.84rem">${LG("Los enlaces se cortan unos segundos y se reconectan solos.", "Links drop for a few seconds and reconnect by themselves.")}</div>`;
+    return;
+  }
+  if (!a.pendiente) {   // resultado de la última vez
+    box.innerHTML = `<b>${ap.estado === "ok" ? "✅" : "❌"} ${esc(ap.mensaje || "")}</b>`;
+    box.classList.toggle("new", ap.estado === "error");
+    return;
+  }
+  box.classList.add("new");
+  const admin = isAdmin();
+  const fallo = ap.estado === "error" ? `<div class="err" style="margin-top:4px">❌ ${esc(ap.mensaje || "")}</div>` : "";
+  box.innerHTML = `<div class="upd-head"><div><b>⚠ ${LG("rpt.conf tiene cambios que Asterisk todavía no carga", "rpt.conf has changes Asterisk hasn't loaded yet")}</b>${fallo}
+      <div class="muted" style="font-size:.84rem">${LG("Los códigos DTMF y los tonos nuevos funcionan hasta reiniciar Asterisk. Los enlaces se cortan unos segundos y se reconectan solos; si hay un anuncio al aire, espera a que termine.", "New DTMF codes and tones work only after Asterisk restarts. Links drop for a few seconds and reconnect by themselves; if an announcement is on the air, it waits for it to finish.")}</div></div>
+    ${admin ? (a.puede ? `<button type="button" class="btn sm primary" id="astAplicar">${LG("Aplicar ahora", "Apply now")}</button>`
+      : `<span class="muted">${LG("Este nodo no permite reiniciar Asterisk desde la página: hazlo desde la terminal.", "This node can't restart Asterisk from the page: do it from the terminal.")}</span>`)
+      : `<span class="muted">${LG("Pídele a un administrador que lo aplique.", "Ask an administrator to apply it.")}</span>`}</div>`;
+  const b = $("#astAplicar");
+  if (b) b.onclick = () => aplicarAsterisk();
+}
+async function aplicarAsterisk(preguntar = true) {
+  if (preguntar && !(await confirmBox(LG("Se va a reiniciar Asterisk para que tome los cambios de rpt.conf. Los enlaces se cortan unos segundos y se reconectan solos. Si el nodo no vuelve, se regresa la configuración anterior. ¿Continuar?",
+    "Asterisk will restart to load the rpt.conf changes. Links drop for a few seconds and reconnect by themselves. If the node doesn't come back, the previous configuration is restored. Continue?"), LG("Reiniciar Asterisk", "Restart Asterisk")))) return;
+  try { await api("api/asterisk/aplicar", { method: "POST" }); } catch (err) { return toast(err.message, true); }
+  poll();
+  if (S.setSec === "dtmf" && typeof loadDtmf === "function") loadDtmf();
+}
+/* Justo después de guardar algo que cambia rpt.conf: preguntar si se aplica ya, en lugar de un aviso que se va solo */
+async function ofrecerAplicar(que) {
+  if (!isAdmin() || !(S.asterisk || {}).disponible) return;
+  try { renderAsterisk((await api("api/status")).asterisk); } catch {}
+  const a = S.asterisk || {};
+  if (!a.pendiente) return;
+  if (!a.puede) return toast(LG(`${que} quedó en rpt.conf. Funciona hasta reiniciar Asterisk (desde la terminal en este nodo).`, `${que} is in rpt.conf. It works only after Asterisk restarts (from the terminal on this node).`));
+  if (await confirmBox(LG(`${que} quedó guardado en rpt.conf, pero Asterisk lo lee hasta que se reinicia. ¿Reiniciar Asterisk ahora? Los enlaces se cortan unos segundos y se reconectan solos. Si eliges Cancelar, queda una franja arriba para aplicarlo después.`,
+    `${que} was saved to rpt.conf, but Asterisk only reads it after a restart. Restart Asterisk now? Links drop for a few seconds and reconnect by themselves. If you cancel, a banner at the top lets you apply it later.`), LG("Reiniciar ahora", "Restart now"), false)) aplicarAsterisk(false);
+}
 function renderHealthBadge(worst) {
   const b = $("#monHealth");
   if (!b) return;
@@ -2269,7 +2320,7 @@ function renderTonos() {
   if (ap.estado === "aplicando") aviso = `<div class="upd-box new"><b>⏳ ${esc(ap.mensaje)}</b><div class="muted" style="font-size:.84rem">${LG("Los enlaces se cortan unos segundos y se reconectan solos.", "Links drop for a few seconds and reconnect by themselves.")}</div></div>`;
   else if (st.pendiente) aviso = `<div class="upd-box new"><div class="upd-head"><div><b>⚠ ${LG("Hay cambios guardados en rpt.conf que todavía no se aplican", "There are saved changes in rpt.conf not applied yet")}</b>
       <div class="muted" style="font-size:.84rem">${LG("Asterisk los lee al reiniciarse. Los enlaces se cortan unos segundos y se reconectan solos.", "Asterisk reads them when it restarts. Links drop for a few seconds and reconnect by themselves.")}</div></div>
-      ${st.puede_aplicar ? `<button type="button" class="btn sm primary" id="btnTonosAplicar">${LG("Aplicar ahora (reinicia Asterisk)", "Apply now (restarts Asterisk)")}</button>` : `<span class="muted">${LG("Reinicia Asterisk desde la terminal: sudo systemctl restart asterisk", "Restart Asterisk from the terminal: sudo systemctl restart asterisk")}</span>`}</div></div>`;
+      ${st.puede_aplicar ? `<button type="button" class="btn sm primary" id="btnTonosAplicar">${LG("Aplicar ahora (reinicia Asterisk)", "Apply now (restarts Asterisk)")}</button>` : `<span class="muted">${LG("Reinicia Asterisk desde la terminal del nodo (HamVOIP: astres.sh · ASL3: sudo systemctl restart asterisk)", "Restart Asterisk from the node's terminal (HamVOIP: astres.sh · ASL3: sudo systemctl restart asterisk)")}</span>`}</div></div>`;
   else if (ap.estado === "ok" || ap.estado === "error") aviso = `<div class="upd-box${ap.estado === "error" ? " new" : ""}"><b>${ap.estado === "ok" ? "✅" : "❌"} ${esc(ap.mensaje)}</b></div>`;
   const opts = (sel) => `<option value="">${LG("— ninguno —", "— none —")}</option>` + nombres.map((n) =>
     `<option value="${esc(n)}" ${n === sel ? "selected" : ""}>${esc(n)} · ${esc(ctResumen(ed.tonos[n]))}</option>`).join("");
@@ -2886,8 +2937,8 @@ function anuncioEditor(a, base) {
     const b = $("#anSave"); busy(b, true, ed.tipo === "tts" ? LG("Generando voz…", "Generating voice…") : LG("Guardando…", "Saving…"));
     try {
       await run(() => api(nuevo ? "api/anuncios" : "api/anuncios/" + a.id, { method: nuevo ? "POST" : "PUT", form: fd }), LG("Anuncio guardado", "Announcement saved"));
-      if (f.dtmf && (datos.dtmf || "") !== (a.dtmf || "")) toast(LG("Código DTMF guardado en rpt.conf: aplica los cambios en Ajustes → DTMF para que funcione", "DTMF code saved to rpt.conf: apply the changes in Settings → DTMF for it to work"));
       closeModal(); loadProg();
+      if (f.dtmf && (datos.dtmf || "") !== (a.dtmf || "")) ofrecerAplicar(LG("El código DTMF del anuncio", "The announcement's DTMF code"));
     } catch {} finally { busy(b, false); }
   };
 }
@@ -3438,7 +3489,7 @@ function renderDtmf() {
   if (ap.estado === "aplicando") h += `<div class="upd-box new"><b>⏳ ${esc(ap.mensaje)}</b><div class="muted" style="font-size:.84rem">${LG("Los enlaces se cortan unos segundos y se reconectan solos.", "Links drop for a few seconds and reconnect by themselves.")}</div></div>`;
   else if (st.pendiente) h += `<div class="upd-box new"><div class="upd-head"><div><b>⚠ ${LG("Hay cambios guardados en rpt.conf que todavía no se aplican", "There are saved changes in rpt.conf not applied yet")}</b>
       <div class="muted" style="font-size:.84rem">${LG("Los códigos nuevos funcionan cuando Asterisk se reinicia. Los enlaces se cortan unos segundos y se reconectan solos.", "New codes work once Asterisk restarts. Links drop for a few seconds and reconnect by themselves.")}</div></div>
-      ${st.puede_aplicar ? `<button type="button" class="btn sm primary" id="btnDtmfAplicar">${LG("Aplicar ahora (reinicia Asterisk)", "Apply now (restarts Asterisk)")}</button>` : `<span class="muted">${LG("Reinicia Asterisk desde la terminal: sudo systemctl restart asterisk", "Restart Asterisk from the terminal: sudo systemctl restart asterisk")}</span>`}</div></div>`;
+      ${st.puede_aplicar ? `<button type="button" class="btn sm primary" id="btnDtmfAplicar">${LG("Aplicar ahora (reinicia Asterisk)", "Apply now (restarts Asterisk)")}</button>` : `<span class="muted">${LG("Reinicia Asterisk desde la terminal del nodo (HamVOIP: astres.sh · ASL3: sudo systemctl restart asterisk)", "Restart Asterisk from the node's terminal (HamVOIP: astres.sh · ASL3: sudo systemctl restart asterisk)")}</span>`}</div></div>`;
   else if (ap.estado === "ok" || ap.estado === "error") h += `<div class="upd-box${ap.estado === "error" ? " new" : ""}"><b>${ap.estado === "ok" ? "✅" : "❌"} ${esc(ap.mensaje)}</b></div>`;
   const notas = [];
   if (st.link_functions === st.seccion) notas.push(LG("Estos códigos también se pueden marcar desde un nodo enlazado (link_functions usa la misma sección).", "These codes can also be dialed from a linked node (link_functions uses the same section)."));
@@ -3503,7 +3554,7 @@ function dtmfEditor(c, reemplazar) {
     try {
       const r = await run(() => api("api/dtmf", { method: "POST", json: { codigo: f.codigo.value, tipo: f.tipo.value, args: f.args ? f.args.value : "",
         comentario: f.comentario.value, antes: c && !reemplazar ? c.codigo : "" } }), LG("Guardado en rpt.conf", "Saved to rpt.conf"));
-      closeModal(); S.dtmf = r.estado; renderDtmf();
+      closeModal(); S.dtmf = r.estado; renderDtmf(); ofrecerAplicar(LG("El comando DTMF", "The DTMF command"));
     } catch {}
   };
 }
@@ -3517,7 +3568,7 @@ $("#dtmfBox").addEventListener("click", async (e) => {
   if (b.dataset.dreemplazar) return dtmfEditor(c, true);
   if (b.dataset.dborrar) {
     if (!(await confirmBox(LG(`¿Borrar ${fc}${cod} («${dtmfQue(c.que)}») de rpt.conf? Se guarda una copia antes.`, `Delete ${fc}${cod} («${dtmfQue(c.que)}») from rpt.conf? A copy is saved first.`), LG("Borrar", "Delete")))) return;
-    try { const r = await run(() => api("api/dtmf/" + encodeURIComponent(cod), { method: "DELETE" }), LG("Borrado de rpt.conf", "Deleted from rpt.conf")); S.dtmf = r.estado; renderDtmf(); } catch {}
+    try { const r = await run(() => api("api/dtmf/" + encodeURIComponent(cod), { method: "DELETE" }), LG("Borrado de rpt.conf", "Deleted from rpt.conf")); S.dtmf = r.estado; renderDtmf(); ofrecerAplicar(LG("El borrado del código", "Deleting the code")); } catch {}
     return;
   }
   if (b.dataset.dprobar) {
@@ -3527,7 +3578,7 @@ $("#dtmfBox").addEventListener("click", async (e) => {
     return;
   }
   if (b.id === "btnDtmfAtajos") {
-    try { const r = await run(() => api("api/dtmf/atajos", { method: "POST", json: { clima: $("#dtmfClima").value, sismos: $("#dtmfSismos").value } }), LG("Atajos guardados", "Shortcuts saved")); S.dtmf = r.estado; renderDtmf(); } catch {}
+    try { const r = await run(() => api("api/dtmf/atajos", { method: "POST", json: { clima: $("#dtmfClima").value, sismos: $("#dtmfSismos").value } }), LG("Atajos guardados", "Shortcuts saved")); S.dtmf = r.estado; renderDtmf(); ofrecerAplicar(LG("El atajo DTMF", "The DTMF shortcut")); } catch {}
     return;
   }
   if (b.id === "btnDtmfAplicar") {

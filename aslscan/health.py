@@ -32,11 +32,11 @@ log = logging.getLogger("aslscan.salud")
 INTERVAL = 60
 WRITE_EVERY = 600
 REMIND = 12 * 3600
-ORDER = ["sd", "escritura", "voltaje", "temperatura", "disco", "memoria", "ami"]
+ORDER = ["sd", "escritura", "voltaje", "temperatura", "disco", "memoria", "asterisk", "ami"]
 SOLO_PAGINA = {"ami"}      # se ve en Salud, pero no manda avisos por Telegram
 NOMBRE = {"sd": "Tarjeta SD", "escritura": "Escritura en la SD", "voltaje": "Alimentación",
           "temperatura": "Temperatura", "disco": "Espacio en disco", "memoria": "Memoria",
-          "ami": "AMI de Asterisk (5038)"}
+          "asterisk": "Cambios de Asterisk sin aplicar", "ami": "AMI de Asterisk (5038)"}
 NIVEL = {"ok": 0, "nd": 0, "aviso": 1, "grave": 2}
 ICONO = {"ok": "✅", "nd": "➖", "aviso": "⚠️", "grave": "❌"}
 
@@ -54,6 +54,7 @@ CONSEJO = {
     "temperatura": "La Raspberry está muy caliente y puede frenarse. Mejora la ventilación, agrega disipador o ventilador y revisa que no esté encerrada.",
     "disco": "Queda poco espacio. Borra audios que ya no uses, compacta las secciones (Ajustes → Nivel de audio) o revisa la bitácora del sistema.",
     "memoria": "Queda muy poca memoria libre. Revisa qué programas están corriendo en el nodo.",
+    "asterisk": "rpt.conf cambió (un código DTMF, un tono o una edición a mano) y Asterisk todavía no lo carga: esos cambios no funcionan hasta reiniciarlo. Un administrador lo aplica con el botón «Aplicar» de la franja de arriba; los enlaces se cortan unos segundos y se reconectan solos.",
     "ami": "El AMI de Asterisk escucha en toda la red. Si el router lo reenvía, cualquiera en internet puede intentar entrar (en nodos HamVOIP se ven intentos como «admin»). Si nadie de fuera lo usa (Allmon o Supermon en otro equipo), pon bindaddr = 127.0.0.1 en /etc/asterisk/manager.conf y reinicia Asterisk; si sí lo usan, que el router NO reenvíe el 5038 y usa contraseñas largas en manager.conf.",
 }
 
@@ -267,8 +268,23 @@ def _check(prev):
         det = "{} MB libres de {} MB".format(libre, m["total"] // 2**20)
         out["memoria"] = ("aviso" if libre < 40 else "ok", det)
 
+    out["asterisk"] = _asterisk()
     out["ami"] = _ami()
     return out
+
+
+def _asterisk():
+    """¿rpt.conf tiene cambios que Asterisk no ha cargado? Avisa una vez por Telegram y otra al aplicarse."""
+    try:
+        from . import rptconf, settings
+        r = rptconf.resumen(settings.load())
+    except Exception:
+        return ("nd", "No se pudo revisar")
+    if not r.get("disponible"):
+        return ("nd", "Solo en nodos AllStarLink / HamVOIP")
+    if rptconf.pendiente():
+        return ("aviso", "rpt.conf cambió y Asterisk aún no lo carga")
+    return ("ok", "Asterisk tiene cargado rpt.conf tal como está")
 
 
 def _load_alerted():
