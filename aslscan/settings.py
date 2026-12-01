@@ -59,6 +59,8 @@ DEFAULTS = {
     "azure_rate": 100,
     "azure_pitch": 0,
     "anuncio_max_seg": 60,      # duración máxima de un anuncio (30–170 s)
+    "ptt_on_delay": 1.0,        # s de silencio con el PTT arriba antes de la voz (anuncios.con_silencios)
+    "ptt_off_delay": 0.5,       # s de silencio después de la voz, antes de soltar el PTT
     "anuncio_max_chars": 2000,  # caracteres máximos del texto (200–4000)
     "url_dominios": "",         # anuncios desde una dirección: solo estos dominios (vacío = cualquiera público)
     "url_cafile": "",           # archivo de certificados propio para esas direcciones (equipos viejos)

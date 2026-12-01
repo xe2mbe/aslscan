@@ -274,6 +274,11 @@
               <label>Duración máxima de un anuncio (s)<input name="anuncio_max_seg" type="number" min="30" max="170" step="1"><small id="anTotHint">De 30 a 170 s. Por omisión 60.</small></label>
               <label>Caracteres máximos del texto<input name="anuncio_max_chars" type="number" min="200" max="4000" step="100"><small>De 200 a 4000. Por omisión 2000.</small></label>
             </div>
+            <div class="grid2 an-topes">
+              <label>Silencio al inicio (s)<input name="ptt_on_delay" type="number" min="0" max="5" step="0.1"><small>Con el PTT ya arriba, antes de la voz: para que el transmisor y los repetidores enganchen y no se coman el principio. Por omisión 1.</small></label>
+              <label>Silencio al final (s)<input name="ptt_off_delay" type="number" min="0" max="5" step="0.1"><small>Después de la voz, antes de soltar el PTT: para que no se corte lo último. Por omisión 0.5.</small></label>
+            </div>
+            <p class="muted" style="margin:-4px 0 12px;font-size:.85rem">Valen para todo lo que sale al aire: anuncios (y cada tramo de los que vienen de una dirección), alertas, la biblioteca y los avisos de conexión. Cuentan para la duración máxima: la voz puede durar lo que queda.</p>
             <details class="an-urlaj"><summary>Anuncios desde una dirección (opcional)</summary>
               <label>Solo estos dominios<input name="url_dominios" placeholder="ejemplo.net, otro.org" spellcheck="false" autocapitalize="off"><small>Separados por comas; también valen sus subdominios. Vacío = cualquier dirección pública por https.</small></label>
               <label>Archivo de certificados<input name="url_cafile" placeholder="/etc/ssl/certs/ca-certificates.crt" spellcheck="false" autocapitalize="off"><small>Solo si el equipo es viejo y no reconoce el certificado del servidor. Vacío = el del sistema.</small></label>

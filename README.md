@@ -103,6 +103,7 @@ ASLSCAN can change the node: an administrator can edit rpt.conf (tones, DTMF), a
 - **🎙 Voice per announcement** (Azure): a different voice, style, speed and pitch for each one, with ▶ Listen; empty = the one in Settings → Voice. If that voice ever fails, it goes out with the one in Settings and it's noted in the log.
 - **⬇ Download** the audio of each announcement (the 8 kHz WAV that goes on air).
 - **Limits** in Settings → Voice: maximum length (30–170 s, default 60) and maximum characters (200–4000, default 2000). It shows the node's TOT (`totime` in rpt.conf) and warns if an announcement that long would be cut; check the TOT of the linked nodes too.
+- **Silence at the start and at the end** (Settings → Voice, default 1 s and 0.5 s): everything that goes on the air (announcements and each part of those from an address, alerts, the library, connection alerts) carries that silence inside the audio, so PTT is already up while the transmitter and the repeaters key up and the beginning isn't eaten, and the end isn't cut when PTT is released. It goes inside the file because app_rpt keys the transmitter when the playback starts. Both count toward the maximum length: with 60 s and 1 + 0.5 s, the voice can last 58 s.
 - They're included in backups.
 
 Announcements need no ffmpeg or sox: everything is stored as 8 kHz WAV, which Asterisk reads directly.
@@ -332,6 +333,7 @@ ASLSCAN puede cambiar el nodo: un administrador edita rpt.conf (tonos, DTMF) y u
 - **🎙 Voz por anuncio** (Azure): otra voz, estilo, velocidad y tono para cada uno, con ▶ Escuchar; vacío = la de Ajustes → Voz. Si un día esa voz falla, sale con la de Ajustes y queda en la bitácora.
 - **⬇ Descargar** el audio de cada anuncio (el WAV de 8 kHz que sale al aire).
 - **Topes** en Ajustes → Voz: duración máxima (30–170 s, de fábrica 60) y caracteres máximos (200–4000, de fábrica 2000). Muestra el TOT del nodo (`totime` de rpt.conf) y avisa si un anuncio tan largo lo cortaría; revisa también el TOT de los nodos enlazados.
+- **Silencio al inicio y al final** (Ajustes → Voz, de fábrica 1 s y 0.5 s): todo lo que sale al aire (anuncios y cada tramo de los que vienen de una dirección, alertas, la biblioteca, avisos de conexión) lleva ese silencio dentro del audio, así el PTT ya está arriba mientras enganchan el transmisor y los repetidores y no se come el principio, y el final no se corta al soltar el PTT. Va dentro del archivo porque app_rpt activa el transmisor cuando empieza a reproducir. Los dos cuentan para la duración máxima: con 60 s y 1 + 0.5 s, la voz puede durar 58 s.
 - Entran en los respaldos.
 
 Los anuncios no necesitan ffmpeg ni sox: todo se guarda en WAV 8 kHz, que Asterisk lee directo.

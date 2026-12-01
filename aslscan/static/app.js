@@ -3227,13 +3227,16 @@ async function loadVoz() {
 function anTotAviso() {
   const f = $("#setForm"), h = $("#anTotHint"); if (!h) return;
   const seg = +f.anuncio_max_seg.value || 60, tot = S.vozTot;
+  const sil = (+f.ptt_on_delay.value || 0) + (+f.ptt_off_delay.value || 0);
   h.classList.toggle("warn-txt", !!(tot && seg >= tot - 5));
   h.textContent = LG("De 30 a 170 s. Por omisión 60.", "From 30 to 170 s. Default 60.") + (tot
     ? " " + (seg >= tot - 5 ? "⚠ " + LG(`El TOT de este nodo es de ${tot} s: un anuncio tan largo lo cortaría. Déjalo al menos 5 s abajo, y revisa el TOT de los nodos enlazados.`,
         `This node's TOT is ${tot} s: an announcement that long would be cut. Keep it at least 5 s below, and check the TOT of the linked nodes.`)
-      : LG(`TOT de este nodo: ${tot} s (revisa también el de los nodos enlazados).`, `This node's TOT: ${tot} s (check the linked nodes' too).`)) : "");
+      : LG(`TOT de este nodo: ${tot} s (revisa también el de los nodos enlazados).`, `This node's TOT: ${tot} s (check the linked nodes' too).`)) : "") +
+    (sil ? " " + LG(`La voz puede durar ${Math.max(10, Math.floor(seg - sil))} s (${seg} s menos ${sil.toFixed(1)} s de silencios).`,
+      `The voice can last ${Math.max(10, Math.floor(seg - sil))} s (${seg} s minus ${sil.toFixed(1)} s of silence).`) : "");
 }
-$("#setForm").anuncio_max_seg.addEventListener("input", anTotAviso);
+["anuncio_max_seg", "ptt_on_delay", "ptt_off_delay"].forEach((n) => $("#setForm")[n].addEventListener("input", anTotAviso));
 function vozVer() {
   const sel = $("#setForm").tts_engine.value || ((S.vozMotores || []).includes("piper") ? "piper" : "azure");
   $$("#setForm .only-azure").forEach((x) => x.classList.toggle("hidden", sel !== "azure"));

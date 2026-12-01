@@ -45,12 +45,53 @@ FECHA_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 def max_seg(cfg=None):
+    """Lo que puede durar la voz: la duración máxima de Ajustes → Voz (el TOT de un anuncio) menos el
+    silencio del inicio y el del final, que también salen al aire."""
     cfg = cfg if cfg is not None else settings.load()
     try:
         v = int(cfg.get("anuncio_max_seg") or MAX_SEG)
     except (TypeError, ValueError):
         v = MAX_SEG
-    return max(MAX_SEG_RANGO[0], min(MAX_SEG_RANGO[1], v))
+    v = max(MAX_SEG_RANGO[0], min(MAX_SEG_RANGO[1], v))
+    antes, despues = silencios(cfg)
+    return max(10, int(v - antes - despues))
+
+
+SILENCIO_MAX = 5.0
+
+
+def silencios(cfg=None):
+    """(s antes, s después) del audio: el PTT ya arriba sin voz, para que el transmisor y los repetidores
+    enganchen sin comerse el principio, y para que el final no se corte al soltar."""
+    cfg = cfg if cfg is not None else settings.load()
+    out = []
+    for k, defecto in (("ptt_on_delay", 1.0), ("ptt_off_delay", 0.5)):
+        try:
+            v = float(cfg.get(k, defecto))
+        except (TypeError, ValueError):
+            v = defecto
+        out.append(max(0.0, min(SILENCIO_MAX, v)))
+    return tuple(out)
+
+
+def con_silencios(wav, cfg):
+    """Una copia del WAV con los silencios de Ajustes → Voz al principio y al final (mismo formato).
+    Devuelve (ruta, duración total). Sin silencios regresa el mismo archivo."""
+    import wave
+    antes, despues = silencios(cfg)
+    if antes <= 0 and despues <= 0:
+        return wav, tts.duracion(wav)
+    out = paths.tmp_dir() / "aire_{}.wav".format(uuid.uuid4().hex[:8])
+    with wave.open(str(wav), "rb") as r:
+        p = r.getparams()
+        datos = r.readframes(r.getnframes())
+    cuadro = p.sampwidth * p.nchannels
+    with wave.open(str(out), "wb") as w:
+        w.setnchannels(p.nchannels)
+        w.setsampwidth(p.sampwidth)
+        w.setframerate(p.framerate)
+        w.writeframes(b"\x00" * (int(p.framerate * antes) * cuadro) + datos + b"\x00" * (int(p.framerate * despues) * cuadro))
+    return out, tts.duracion(out)
 
 
 def max_chars(cfg=None):
@@ -761,12 +802,13 @@ class Emisor:
         if not wav or not wav.is_file():
             _anotar(a, "error", "Falta el audio del anuncio; edítalo y guárdalo otra vez")
             return
-        dur = tts.duracion(wav)
         modo = "playback" if destino == "red" else "localplay"
+        aire = None
         try:
+            aire, dur = con_silencios(wav, cfg)
             with self.lock:
                 self.actual.update(estado="al_aire", desde=time.time(), dur=dur)
-            out = sessions._rx("rpt {} {} {}".format(modo, node, str(wav.with_suffix(""))), timeout=15)
+            out = sessions._rx("rpt {} {} {}".format(modo, node, str(aire.with_suffix(""))), timeout=15)
             if re.search(r"(?i)no such|not found|unable|error|usage|invalid", out or ""):
                 raise RuntimeError("Asterisk rechazó el comando: " + out.strip()[:200])
             log.info("Anuncio «%s» al aire (%s, %.1f s, %s)", a["nombre"], modo, dur, motivo)
@@ -774,9 +816,9 @@ class Emisor:
             _anotar(a, "ok", {"programado": "", "dtmf": "DTMF · "}.get(motivo, "manual · ") +
                     ("nodo y enlaces" if modo == "playback" else "solo este nodo") + (" · " + aviso if aviso else ""))
         finally:
-            if temporal:
-                # Asterisk ya lo leyó; se borra un poco después por si va retrasado
-                threading.Timer(30, paths.rm, (temporal,)).start()
+            # Asterisk ya lo leyó; se borra un poco después por si va retrasado
+            for f in {temporal, aire if aire != wav else None} - {None}:
+                threading.Timer(30, paths.rm, (f,)).start()
 
     def _url(self, a, cfg, node, destino, motivo):
         """Ya con el canal libre: baja el texto, lo hace voz y lo transmite en uno o varios tramos.
@@ -795,15 +837,19 @@ class Emisor:
             _anotar(a, "error", "No pude generar la voz: {}".format(e))
             return
         modo = "playback" if destino == "red" else "localplay"
+        aires = []
         try:
             for i, (wav, dur) in enumerate(partes):
                 if i and not self._esperar_libre(node):
                     _anotar(a, "saltado", "Salieron {} de {} tramos: el canal se ocupó".format(i, len(partes)))
                     return
+                aire, dur = con_silencios(wav, cfg)       # cada tramo con sus silencios (cuentan para el TOT)
+                if aire != wav:
+                    aires.append(aire)
                 with self.lock:
                     self.actual.update(estado="al_aire", desde=time.time(), dur=dur,
                                        tramo="{}/{}".format(i + 1, len(partes)) if len(partes) > 1 else "")
-                out = sessions._rx("rpt {} {} {}".format(modo, node, str(wav.with_suffix(""))), timeout=15)
+                out = sessions._rx("rpt {} {} {}".format(modo, node, str(aire.with_suffix(""))), timeout=15)
                 if re.search(r"(?i)no such|not found|unable|error|usage|invalid", out or ""):
                     raise RuntimeError("Asterisk rechazó el comando: " + out.strip()[:200])
                 log.info("Anuncio «%s» al aire (%s, tramo %d/%d, %.1f s, %s)", a["nombre"], modo, i + 1, len(partes), dur, motivo)
@@ -817,7 +863,7 @@ class Emisor:
         except Exception as e:
             _anotar(a, "error", str(e)[:250])
         finally:
-            for wav, _d in partes:
+            for wav in [w for w, _d in partes] + aires:
                 threading.Timer(30, paths.rm, (wav,)).start()
 
     def _alerta(self, al, destino):
@@ -844,12 +890,13 @@ class Emisor:
             paths.rm(wav)
             _anotar(a, "error", "No pude generar la voz: {}".format(e))
             return
-        dur = tts.duracion(wav)
         modo = "playback" if destino == "red" else "localplay"
+        aire = wav
         try:
+            aire, dur = con_silencios(wav, cfg)
             with self.lock:
                 self.actual.update(estado="al_aire", desde=time.time(), dur=dur)
-            out = sessions._rx("rpt {} {} {}".format(modo, node, str(wav.with_suffix(""))), timeout=15)
+            out = sessions._rx("rpt {} {} {}".format(modo, node, str(aire.with_suffix(""))), timeout=15)
             if re.search(r"(?i)no such|not found|unable|error|usage|invalid", out or ""):
                 raise RuntimeError("Asterisk rechazó el comando: " + out.strip()[:200])
             log.info("Alerta «%s» al aire (%s, %.1f s)", al["nombre"], modo, dur)
@@ -857,7 +904,8 @@ class Emisor:
             _anotar(a, "ok", (al.get("motivo") or al.get("tipo") or "alerta") + " · " +
                     ("nodo y enlaces" if modo == "playback" else "solo este nodo") + (" · " + aviso if aviso else ""))
         finally:
-            threading.Timer(30, paths.rm, (wav,)).start()
+            for f in {wav, aire}:
+                threading.Timer(30, paths.rm, (f,)).start()
 
     def _esperar_libre(self, node):
         fin = time.time() + ESPERA_MAX
