@@ -460,7 +460,7 @@ function showSet(k) {
       b.scrollIntoView({ block: "nearest", inline: "nearest" });
   });
   $$("#setForm fieldset").forEach((f) => f.classList.toggle("hidden", f.dataset.set !== k));
-  $("#saveBar").classList.toggle("hidden", ["sistema", "usuarios", "celulares", "tonos", "dtmf"].includes(k) || (k === "respaldo" && S.bkSub === "manual"));
+  $("#saveBar").classList.toggle("hidden", ["usuarios", "celulares", "tonos", "dtmf"].includes(k) || (k === "respaldo" && S.bkSub === "manual"));
   if (k === "sistema") loadSistema();
   if (k === "respaldo") loadRespaldo();
   if (k === "usuarios") loadUsers();

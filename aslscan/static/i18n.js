@@ -100,8 +100,8 @@
     "Conservar los datos de este nodo (número, nombre de la estación y logo)": "Keep this node's data (number, station name and logo)",
     "🗺 Reportar el estado de este nodo a un hub cada minuto (salud, equipo, versión, respaldo)":
       "🗺 Report this node's status to a hub every minute (health, device, version, backup)",
-    "El código se crea en el hub (ASLSCAN o HAMNA Web): Ajustes → Respaldo → Recibir de otros nodos (el mismo código sirve para el respaldo y para el panel).":
-      "The code is created on the hub (ASLSCAN or HAMNA Web): Settings → Backup → Receive from other nodes (the same code works for the backup and for the panel).",
+    "El código se crea en el hub (ASLSCAN o HAMNA Web): Ajustes → Respaldo → Recibir de otros nodos (el mismo código sirve para el respaldo y para el panel). Después de «Probar conexión», presiona «Guardar ajustes».":
+      "The code is created on the hub (ASLSCAN or HAMNA Web): Settings → Backup → Receive from other nodes (the same code works for the backup and for the panel). After «Test connection», press «Save settings».",
     "0 = no avisar. El aviso llega por Telegram.": "0 = don't alert. The alert arrives by Telegram.",
     "Si HAMNA Web también está en el nodo y ya tiene su línea": "If HAMNA Web is also on the node and already has its",
     ", no agregues otra: con HAMNA Web 1.42 o más nuevo, el mismo audio llega a los dos.": " line, don't add another one: with HAMNA Web 1.42 or newer, the same audio reaches both.",
