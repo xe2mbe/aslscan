@@ -104,6 +104,22 @@ def _valor(secs, seccion, clave, _visto=None):
     return None, None
 
 
+def _nota(texto):
+    """Nombre de un tono para el comentario de rpt.conf: una línea, sin «;», hasta 40 caracteres."""
+    return " ".join(str(texto or "").replace(";", " ").split())[:40]
+
+
+def poner_nota(lineas, seccion, clave, nota):
+    """Cambia (o quita, con nota vacía) el comentario del renglón «clave = valor» de la sección."""
+    ini, fin = _rango(lineas, seccion)
+    for i in range(ini + 1, fin):
+        base = _sin_comentario(lineas[i])
+        m = KEY_RX.match(base)
+        if m and m.group(1).lower() == clave:
+            lineas[i] = base.rstrip() + ("    ; " + nota if nota else "")
+            return
+
+
 def _comentarios(texto):
     """{sección: {clave: comentario}} de los renglones «clave = valor ; comentario» (p. ej. «; NEXTEL»)."""
     out, cur = {}, None
@@ -191,7 +207,7 @@ def estado(cfg):
     for s in reversed(cadena):
         for k, v in secs[s]["claves"].items():
             if CT_RX.match(k) or k in ENLACE:
-                tonos[k] = {"nombre": k, "valor": v, "segmentos": segmentos(v), "propio": s == tel,
+                tonos[k] = {"nombre": k, "valor": v, "segmentos": segmentos(v), "propio": s == tel, "de": s,
                             "nota": notas.get(s, {}).get(k, "") or (tonos.get(k) or {}).get("nota", ""),
                             "enlace": k in ENLACE}
     lista = sorted(tonos.values(), key=lambda t: (0, ENLACE.index(t["nombre"])) if t["enlace"]
@@ -360,11 +376,17 @@ def guardar(cfg, tonos, uso, borrar=None, tiempos=None, interruptores=None, nota
         eol = "\r\n" if "\r\n" in original else "\n"
         lineas = original.splitlines()
         for nombre, txt in nuevos.items():
-            nota = " ".join(str((notas or {}).get(nombre) or "").replace(";", " ").split())[:40]
+            nota = _nota((notas or {}).get(nombre))
             nuevo = nombre not in existentes
             poner(lineas, tel, nombre, txt + ("    ; " + nota if nota and nuevo else ""))
         for q in quitar:
             poner(lineas, tel, q, None)
+        for nombre, nota in (notas or {}).items():
+            t = next((x for x in st["tonos"] if x["nombre"] == nombre), None)
+            if not t or nombre in quitar or _nota(nota) == (t.get("nota") or ""):
+                continue
+            # en la sección donde está el renglón que vale (la del nodo si se acaba de cambiar)
+            poner_nota(lineas, tel if nombre in nuevos else t["de"], nombre, _nota(nota))
         for k, v in cambios_uso.items():
             poner(lineas, nodo, k, v or None)
         for k, v in cambios_t.items():
@@ -374,11 +396,16 @@ def guardar(cfg, tonos, uso, borrar=None, tiempos=None, interruptores=None, nota
         texto = eol.join(lineas) + (eol if original.endswith(("\n", "\r")) else "")
         if texto == original:
             return estado(cfg)
+        solo_nombres = parse(texto) == parse(original)
         # Revisión: lo escrito se vuelve a leer igual
         secs = parse(texto)
         for nombre, txt in nuevos.items():
             assert _valor(secs, tel, nombre)[0] == txt, nombre
+        mtime = os.path.getmtime(RPT_CONF)
         copia = _escribir(texto)
+        if solo_nombres:
+            # solo cambiaron comentarios: Asterisk no tiene nada nuevo que leer, que no pida reiniciar
+            os.utime(RPT_CONF, (time.time(), mtime))
     log.info("Tonos guardados en rpt.conf (copia anterior: %s): %s%s%s", os.path.basename(copia),
              ", ".join(sorted(nuevos)) or "-", "; quitados " + ", ".join(quitar) if quitar else "",
              ("; uso " + ", ".join("{}={}".format(k, v or "ninguno") for k, v in cambios_uso.items()) if cambios_uso else "") +

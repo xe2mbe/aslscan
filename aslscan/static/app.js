@@ -2294,22 +2294,6 @@ function tonoTocar(segs) {
     t += dur;
   }
 }
-/* Biblioteca de tonos clásicos: [nombre, nombre en inglés, [[f1, f2, ms, volumen], …]] (frecuencia 0 = silencio) */
-const CT_BIBLIO = [
-  ["NEXTEL", "NEXTEL", [[1760, 0, 30, 2048], [0, 0, 30, 0], [1760, 0, 30, 2048], [0, 0, 30, 0], [1760, 0, 30, 2048]]],
-  ["NASA Quindar (inicio)", "NASA Quindar (start)", [[2525, 0, 250, 2048]]],
-  ["NASA Quindar (fin)", "NASA Quindar (end)", [[2475, 0, 250, 2048]]],
-  ["Roger beep", "Roger beep", [[1000, 0, 150, 2048]]],
-  ["Dos tonos subiendo", "Two tones rising", [[800, 0, 100, 2048], [1200, 0, 100, 2048]]],
-  ["Dos tonos bajando", "Two tones falling", [[1200, 0, 100, 2048], [800, 0, 100, 2048]]],
-  ["Chirrido subiendo", "Rising chirp", [[600, 0, 25, 2048], [800, 0, 25, 2048], [1000, 0, 25, 2048], [1200, 0, 25, 2048], [1400, 0, 25, 2048]]],
-  ["Chirrido bajando", "Falling chirp", [[1400, 0, 25, 2048], [1200, 0, 25, 2048], [1000, 0, 25, 2048], [800, 0, 25, 2048], [600, 0, 25, 2048]]],
-  ["Campanita", "Chime", [[1500, 0, 60, 2048], [0, 0, 20, 0], [1200, 0, 60, 2048], [0, 0, 20, 0], [900, 0, 90, 2048]]],
-  ["Motorola tono remoto", "Motorola tone remote", [[2175, 0, 200, 2048], [1950, 0, 175, 2048]]],
-  ["Morse K (cambio)", "Morse K (over)", [[800, 0, 180, 2048], [0, 0, 60, 0], [800, 0, 60, 2048], [0, 0, 60, 0], [800, 0, 180, 2048]]],
-  ["Morse R (recibido)", "Morse R (roger)", [[800, 0, 60, 2048], [0, 0, 60, 0], [800, 0, 180, 2048], [0, 0, 60, 0], [800, 0, 60, 2048]]],
-  ["Morse T", "Morse T", [[800, 0, 180, 2048]]],
-  ["Tecla DTMF #", "DTMF # key", [[941, 1477, 150, 2048]]]];
 function ctNuevo(segs, nota) {
   const ed = S.tonosEd;
   let i = 1; while (ed.tonos["ct" + i] !== undefined && !ed.borrar.includes("ct" + i)) i++;
@@ -2320,7 +2304,10 @@ function ctNuevo(segs, nota) {
   if (nota) S.ctNotas[n] = nota; else delete S.ctNotas[n];
   renderTonos();
   const c = $(`#tonosBox [data-ct="${n}"]`); if (c) c.scrollIntoView({ block: "center" });
-  tonoTocar(ed.tonos[n]);
+}
+function ctNotasCambiadas() {
+  const st = S.tonosSt || {};
+  return Object.keys(S.ctNotas || {}).filter((n) => (S.ctNotas[n] || "") !== (((st.tonos || []).find((x) => x.nombre === n) || {}).nota || ""));
 }
 function ctTocado(n) {
   const ed = S.tonosEd;
@@ -2362,7 +2349,8 @@ function renderTonos() {
   const ap = st.aplicando || {};
   const sucio = S.tonosSucio.size || USOS_CT.some(([k]) => ed.uso[k] !== (((st.uso || {})[k] || {}).valor || "")) || ed.borrar.length
     || Object.keys(ed.tiempos || {}).some((k) => ed.tiempos[k] !== st.tiempos[k].valor)
-    || Object.keys(ed.inter || {}).some((k) => ed.inter[k] !== st.interruptores[k].valor);
+    || Object.keys(ed.inter || {}).some((k) => ed.inter[k] !== st.interruptores[k].valor)
+    || ctNotasCambiadas().length;
   const TIEMPO_TXT = {
     unkeywait: [LG("Pausa antes del tono", "Pause before the tone"), LG("Desde que sueltas el PTT hasta que el nodo transmite el tono. Si tu radio no alcanza a pasar a recibir, súbela (HamVOIP traía 800 ms).", "From when you release the PTT until the node transmits the tone. If your radio can't switch back to receive in time, raise it (HamVOIP used 800 ms).")],
     hangtime: [LG("Cola después del tono", "Hang time after the tone"), LG("Cuánto se queda transmitiendo el nodo después del tono.", "How long the node keeps transmitting after the tone.")] };
@@ -2373,15 +2361,17 @@ function renderTonos() {
       <div class="muted" style="font-size:.84rem">${LG("Asterisk los lee al reiniciarse. Los enlaces se cortan unos segundos y se reconectan solos.", "Asterisk reads them when it restarts. Links drop for a few seconds and reconnect by themselves.")}</div></div>
       ${st.puede_aplicar ? `<button type="button" class="btn sm primary" id="btnTonosAplicar">${LG("Aplicar ahora (reinicia Asterisk)", "Apply now (restarts Asterisk)")}</button>` : `<span class="muted">${LG("Reinicia Asterisk desde la terminal del nodo (HamVOIP: astres.sh · ASL3: sudo systemctl restart asterisk)", "Restart Asterisk from the node's terminal (HamVOIP: astres.sh · ASL3: sudo systemctl restart asterisk)")}</span>`}</div></div>`;
   else if (ap.estado === "ok" || ap.estado === "error") aviso = `<div class="upd-box${ap.estado === "error" ? " new" : ""}"><b>${ap.estado === "ok" ? "✅" : "❌"} ${esc(ap.mensaje)}</b></div>`;
+  const ctNombre = (n) => { const o = ((st.tonos || []).find((x) => x.nombre === n) || {}).nota || ""; const v = n in (S.ctNotas || {}) ? S.ctNotas[n] : o; return v ? ` · ${v}` : ""; };
   const opts = (sel) => `<option value="">${LG("— ninguno —", "— none —")}</option>` + nombres.map((n) =>
-    `<option value="${esc(n)}" ${n === sel ? "selected" : ""}>${esc(n)} · ${esc(ctResumen(ed.tonos[n]))}</option>`).join("");
+    `<option value="${esc(n)}" ${n === sel ? "selected" : ""}>${esc(n)}${esc(ctNombre(n))} · ${esc(ctResumen(ed.tonos[n]))}</option>`).join("");
   const usado = (n) => enlaceN.filter((k) => ed.enlace[k] === n).map((k) => ctLG(ENLACE_CT[k][0]))
     .concat(USOS_CT.filter(([k]) => ed.uso[k] === n).map(([, l]) => ctLG(l)));
   const propio = (n) => { const t = (st.tonos || []).find((x) => x.nombre === n); return !t || t.propio; };
   const tarjeta = (n) => {
     const segs = ed.tonos[n], u = usado(n), en = ENLACE_CT[n];
     const sucioN = S.tonosSucio.has(n), abierto = sucioN || S.ctAbierto.has(n);
-    const nota = S.ctNotas[n] || ((st.tonos || []).find((x) => x.nombre === n) || {}).nota || "";
+    const notaOrig = ((st.tonos || []).find((x) => x.nombre === n) || {}).nota || "";
+    const nota = n in S.ctNotas ? S.ctNotas[n] : notaOrig;
     return `<div class="ct-card${S.tonosSucio.has(n) ? " sucio" : ""}${en ? " ct-enl" : ""}" data-ct="${esc(n)}" translate="no">
         <div class="ct-head">${en ? `<div><b>${esc(ctLG(en[0]))}</b> <code>${esc(n)}</code><small class="muted ct-desc">${esc(ctLG(en[1]))}</small></div>` : `<b>${esc(n)}</b>${nota ? ` <span class="muted ct-nota">${esc(nota)}</span>` : ""}`}${u.length ? `<span class="chip ok">${esc(u.join(" · "))}</span>` : ""}${propio(n) || en ? "" : `<span class="chip" title="${LG("Viene de la plantilla de ASL; al cambiarlo se guarda en tu sección", "Comes from the ASL template; changing it saves it in your section")}">${LG("plantilla", "template")}</span>`}
           <span class="ct-acc"><button type="button" class="btn sm" data-ctplay="${esc(n)}" ${segs ? "" : "disabled"}>▶ ${LG("Escuchar", "Listen")}</button>
@@ -2389,6 +2379,7 @@ function renderTonos() {
           ${!en && propio(n) && !u.length && (st.tonos || []).some((x) => x.nombre === n) ? `<button type="button" class="btn sm ghost" data-ctdel="${esc(n)}" title="${LG("Borrar", "Delete")}">🗑</button>` : ""}
           ${!(st.tonos || []).some((x) => x.nombre === n) ? `<button type="button" class="btn sm ghost" data-ctdel="${esc(n)}" title="${LG("Quitar", "Remove")}">✕</button>` : ""}</span></div>
         ${segs && !abierto ? `<div class="muted ct-res">${esc(ctResumen(segs))}</div>` : ""}
+        ${abierto ? `<label class="ct-nombre"><span class="muted">${LG("Nombre", "Name")}</span><input type="text" data-ctnota="${esc(n)}" value="${esc(nota)}" maxlength="40" placeholder="${LG("Opcional, por ejemplo NEXTEL", "Optional, e.g. NEXTEL")}"></label>` : ""}
         ${segs && !abierto ? "" : segs ? `<div class="ct-segs"><div class="ct-seg ct-segh"><span>${LG("Tono 1 (Hz)", "Tone 1 (Hz)")}</span><span>${LG("Tono 2 (Hz)", "Tone 2 (Hz)")}</span><span>ms</span><span>${LG("Volumen", "Volume")}</span><span></span></div>
           ${segs.map((x, i) => `<div class="ct-seg">${x.map((v, j) => `<input type="number" inputmode="numeric" data-ctv="${i}:${j}" value="${v}" min="0" max="${[4000, 4000, 5000, 16384][j]}" step="${j === 3 ? 256 : j === 2 ? 10 : 1}">`).join("")}
             <button type="button" class="btn sm ghost" data-ctsegdel="${i}" ${segs.length < 2 ? "disabled" : ""} title="${LG("Quitar pitido", "Remove beep")}">✕</button></div>`).join("")}
@@ -2425,7 +2416,7 @@ function renderTonos() {
         const propioTxt = orig.segmentos ? ctResumen(orig.segmentos) : LG("archivo de sonido", "sound file");
         return `<div class="ct-uso"><div><b>${esc(ctLG(ENLACE_CT[k][0]))}</b> <code translate="no">${k}</code><small class="muted">${esc(ctLG(ENLACE_CT[k][1]))}</small></div>
         <select data-ctenlace="${k}" translate="no">${sel ? "" : `<option value="" selected>${LG("Propio", "Own")} · ${esc(propioTxt)}</option>`}${nombres.filter((n) => ed.tonos[n]).map((n) =>
-          `<option value="${esc(n)}" ${n === sel ? "selected" : ""}>${esc(n)} · ${esc(ctResumen(ed.tonos[n]))}</option>`).join("")}</select>
+          `<option value="${esc(n)}" ${n === sel ? "selected" : ""}>${esc(n)}${esc(ctNombre(n))} · ${esc(ctResumen(ed.tonos[n]))}</option>`).join("")}</select>
         <button type="button" class="btn sm" data-ctplay="${k}" ${ed.tonos[k] ? "" : "disabled"} title="${LG("Escuchar", "Listen")}">▶</button></div>`;
       }).join("")}
       ${USOS_CT.map(([k, l, h]) => `<div class="ct-uso"><div><b>${esc(ctLG(l))}</b><small class="muted">${esc(ctLG(h))}</small></div>
@@ -2436,8 +2427,6 @@ function renderTonos() {
     <div class="ct-lista">${nombres.map(tarjeta).join("")}</div>
     <p class="muted ct-ayuda">${LG("Frecuencia 0 = silencio. Con dos frecuencias suenan juntas (como DTMF). Volumen normal: 2048.", "Frequency 0 = silence. With two frequencies they sound together (like DTMF). Normal volume: 2048.")}</p>
     <div class="row gap wrap"><button type="button" class="btn" id="btnCtNuevo">＋ ${LG("Nuevo tono", "New tone")}</button>
-      <select id="ctBiblio" class="ct-biblio"><option value="">📚 ${LG("Agregar uno clásico…", "Add a classic one…")}</option>${CT_BIBLIO.map(([es, en, segs], i) =>
-        `<option value="${i}">${esc(LG(es, en))} · ${esc(ctResumen(segs))}</option>`).join("")}</select>
       <button type="button" class="btn primary" id="btnCtGuardar" ${sucio ? "" : "disabled"}>${LG("Guardar en rpt.conf", "Save to rpt.conf")}</button>
       ${sucio ? `<span class="muted">${LG("Cambios sin guardar", "Unsaved changes")}</span>` : ""}</div>`;
 }
@@ -2472,7 +2461,7 @@ document.addEventListener("click", async (e) => {
     for (const nn of S.tonosSucio) if (ed.tonos[nn]) tonos[nn] = ed.tonos[nn];
     busy(b, true, LG("Guardando…", "Saving…"));
     try {
-      await api("api/tonos", { method: "PUT", json: { tonos, uso: ed.uso, borrar: ed.borrar, tiempos: ed.tiempos, interruptores: ed.inter, notas: S.ctNotas } });
+      await api("api/tonos", { method: "PUT", json: { tonos, uso: ed.uso, borrar: ed.borrar, tiempos: ed.tiempos, interruptores: ed.inter, notas: Object.fromEntries(ctNotasCambiadas().map((n) => [n, S.ctNotas[n]])) } });
       toast(LG("Guardado en rpt.conf", "Saved to rpt.conf")); loadTonos();
     } catch (err) { toast(err.message, true); busy(b, false); }
     return;
@@ -2498,10 +2487,9 @@ document.addEventListener("change", (e) => {
     ed.tiempos[t.dataset.cttiempo] = Math.max(r.min, Math.min(r.max, Math.round(+t.value || 0)));
     return renderTonos();
   }
-  if (t.id === "ctBiblio") {
-    const p = CT_BIBLIO[+t.value]; t.value = "";
-    if (p) ctNuevo(p[2], p[0]);
-    return;
+  if (t.dataset.ctnota !== undefined) {
+    S.ctNotas[t.dataset.ctnota] = t.value.replace(/;/g, " ").split(/\s+/).filter(Boolean).join(" ").slice(0, 40);
+    return renderTonos();
   }
   if (t.dataset.ctenlace) {
     const k = t.dataset.ctenlace;
