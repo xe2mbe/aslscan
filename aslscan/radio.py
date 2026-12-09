@@ -80,12 +80,28 @@ def _leer():
         return rptconf.parse(f.read())
 
 
+def _tune(dev):
+    """ASL2 y HamVOIP guardan los niveles (y devstr) en simpleusb_tune_<dispositivo>.conf, no en simpleusb.conf.
+    {clave: valor} o {} (en ASL3 ese archivo ya no se usa)."""
+    ruta = os.path.join(os.path.dirname(SUSB_CONF), "simpleusb_tune_{}.conf".format(dev))
+    try:
+        with open(ruta, encoding="utf-8", errors="replace") as f:
+            secs = rptconf.parse(f.read())
+    except OSError:
+        return {}
+    claves = (secs.get(dev) or {}).get("claves") or {}
+    return {k: v for k, v in claves.items() if k in NIVELES or k in ("devstr", "serial")}
+
+
 def _valores(secs, dev):
     out = {}
     for k in list(DEFECTO) + list(SOLO_VER):
         v, donde = rptconf._valor(secs, dev, k)
         out[k] = {"valor": (v if v is not None else DEFECTO.get(k, "")).strip(),
                   "propio": donde == dev, "de": donde or ""}
+    if backends.detect_flavor() != "asl3":
+        for k, v in _tune(dev).items():
+            out[k] = {"valor": v.strip(), "propio": True, "de": "simpleusb_tune_{}.conf".format(dev)}
     return out
 
 

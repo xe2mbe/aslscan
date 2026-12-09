@@ -53,7 +53,10 @@ def etiquetas():
 
 def detect_flavor():
     """asl3, hamvoip o asl (ASL2/otros)."""
-    if os.path.exists("/usr/local/etc/allstar.env") or os.path.exists("/usr/local/hamvoip-sbin"):
+    # HamVOIP es Arch Linux. /usr/local/etc/allstar.env también existe en ASL2 (Debian, con dpkg):
+    # por sí solo no basta, o un ASL2 sale como HamVOIP.
+    if os.path.exists("/usr/local/hamvoip-sbin") or (os.path.exists("/usr/local/etc/allstar.env") and (
+            os.path.exists("/etc/arch-release") or not shutil.which("dpkg"))):
         return "hamvoip"
     if os.path.exists("/etc/asterisk/rpt.conf"):
         try:
