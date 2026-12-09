@@ -2294,6 +2294,12 @@ function tonoTocar(segs) {
     t += dur;
   }
 }
+function ctTocado(n) {
+  const ed = S.tonosEd;
+  S.tonosSucio.add(n);
+  for (const [k, ct] of Object.entries(ed.enlace || {}))
+    if (ct === n) { ed.tonos[k] = ed.tonos[n].map((x) => x.slice()); S.tonosSucio.add(k); }
+}
 async function loadTonos() {
   const box = $("#tonosBox");
   let st;
@@ -2308,6 +2314,14 @@ async function loadTonos() {
   for (const [k, v] of Object.entries(st.interruptores || {})) S.tonosEd.inter[k] = v.valor;
   S.tonosSucio = new Set();
   S.ctAbierto = S.ctAbierto || new Set();
+  S.tonosEd.enlace = {};
+  const igual = (a, b) => !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
+  for (const k of Object.keys(ENLACE_CT)) {
+    if (S.tonosEd.tonos[k] === undefined) continue;
+    const ct = Object.keys(S.tonosEd.tonos).filter((n) => !ENLACE_CT[n]).sort((a, b) => ctNum(a) - ctNum(b))
+      .find((n) => igual(S.tonosEd.tonos[n], S.tonosEd.tonos[k]));
+    S.tonosEd.enlace[k] = ct || "";
+  }
   renderTonos();
   if (st.aplicando && st.aplicando.estado === "aplicando") setTimeout(() => { if (S.setSec === "tonos") loadTonos(); }, 3000);
 }
@@ -2332,7 +2346,8 @@ function renderTonos() {
   else if (ap.estado === "ok" || ap.estado === "error") aviso = `<div class="upd-box${ap.estado === "error" ? " new" : ""}"><b>${ap.estado === "ok" ? "✅" : "❌"} ${esc(ap.mensaje)}</b></div>`;
   const opts = (sel) => `<option value="">${LG("— ninguno —", "— none —")}</option>` + nombres.map((n) =>
     `<option value="${esc(n)}" ${n === sel ? "selected" : ""}>${esc(n)} · ${esc(ctResumen(ed.tonos[n]))}</option>`).join("");
-  const usado = (n) => USOS_CT.filter(([k]) => ed.uso[k] === n).map(([, l]) => ctLG(l));
+  const usado = (n) => enlaceN.filter((k) => ed.enlace[k] === n).map((k) => ctLG(ENLACE_CT[k][0]))
+    .concat(USOS_CT.filter(([k]) => ed.uso[k] === n).map(([, l]) => ctLG(l)));
   const propio = (n) => { const t = (st.tonos || []).find((x) => x.nombre === n); return !t || t.propio; };
   const tarjeta = (n) => {
     const segs = ed.tonos[n], u = usado(n), en = ENLACE_CT[n];
@@ -2344,7 +2359,6 @@ function renderTonos() {
           ${!en && propio(n) && !u.length && (st.tonos || []).some((x) => x.nombre === n) ? `<button type="button" class="btn sm ghost" data-ctdel="${esc(n)}" title="${LG("Borrar", "Delete")}">🗑</button>` : ""}
           ${!(st.tonos || []).some((x) => x.nombre === n) ? `<button type="button" class="btn sm ghost" data-ctdel="${esc(n)}" title="${LG("Quitar", "Remove")}">✕</button>` : ""}</span></div>
         ${segs && !abierto ? `<div class="muted ct-res">${esc(ctResumen(segs))}</div>` : ""}
-        ${en && (abierto || !segs) ? `<div class="ct-copia"><span class="muted">${LG("Copiar de", "Copy from")}</span><select data-ctcopia="${esc(n)}"><option value="">—</option>${nombres.filter((x) => ed.tonos[x]).map((x) => `<option value="${esc(x)}">${esc(x)} · ${esc(ctResumen(ed.tonos[x]))}</option>`).join("")}</select></div>` : ""}
         ${segs && !abierto ? "" : segs ? `<div class="ct-segs"><div class="ct-seg ct-segh"><span>${LG("Tono 1 (Hz)", "Tone 1 (Hz)")}</span><span>${LG("Tono 2 (Hz)", "Tone 2 (Hz)")}</span><span>ms</span><span>${LG("Volumen", "Volume")}</span><span></span></div>
           ${segs.map((x, i) => `<div class="ct-seg">${x.map((v, j) => `<input type="number" inputmode="numeric" data-ctv="${i}:${j}" value="${v}" min="0" max="${[4000, 4000, 5000, 16384][j]}" step="${j === 3 ? 256 : j === 2 ? 10 : 1}">`).join("")}
             <button type="button" class="btn sm ghost" data-ctsegdel="${i}" ${segs.length < 2 ? "disabled" : ""} title="${LG("Quitar pitido", "Remove beep")}">✕</button></div>`).join("")}
@@ -2375,10 +2389,15 @@ function renderTonos() {
   box.innerHTML = aviso + tarjetaInter + `
     ${tiempos.length ? `<div class="bk-card"><h4>${LG("Tiempos", "Timing")}</h4>${tiempos.map((k) => `<div class="ct-uso"><div><b>${esc(TIEMPO_TXT[k][0])}</b> <code>${k}</code><small class="muted">${esc(TIEMPO_TXT[k][1])}</small></div>
         <label class="ct-ms"><input type="number" inputmode="numeric" data-cttiempo="${k}" value="${ed.tiempos[k] == null ? "" : ed.tiempos[k]}" min="${st.tiempos[k].min}" max="${st.tiempos[k].max}" step="50"> ms</label><span></span></div>`).join("")}</div>` : ""}
-    ${enlaceN.length ? `<h4 class="bk-sub">${LG("Cuando el nodo está enlazado", "When the node is linked")}</h4>
-      <p class="muted ct-ayuda">${LG("Mientras el nodo tenga algún enlace (por ejemplo, el enlace permanente con el hub), al soltar el PTT suena uno de estos dos y no el de «Sin enlaces».", "While the node has any link (for example the permanent link to the hub), one of these two plays when the PTT is released, not the «Not linked» one.")}</p>
-      <div class="ct-lista">${enlaceN.map(tarjeta).join("")}</div>` : ""}
-    <div class="bk-card"><h4>${LG("Qué tono se usa en los demás casos", "Which tone is used in the other cases")}</h4>
+    <div class="bk-card"><h4>${LG("Qué tono se usa en cada caso", "Which tone is used in each case")}</h4>
+      ${enlaceN.map((k) => {
+        const sel = ed.enlace[k] || "", orig = ((st.tonos || []).find((x) => x.nombre === k) || {});
+        const propioTxt = orig.segmentos ? ctResumen(orig.segmentos) : LG("archivo de sonido", "sound file");
+        return `<div class="ct-uso"><div><b>${esc(ctLG(ENLACE_CT[k][0]))}</b> <code translate="no">${k}</code><small class="muted">${esc(ctLG(ENLACE_CT[k][1]))}</small></div>
+        <select data-ctenlace="${k}" translate="no">${sel ? "" : `<option value="" selected>${LG("Propio", "Own")} · ${esc(propioTxt)}</option>`}${nombres.filter((n) => ed.tonos[n]).map((n) =>
+          `<option value="${esc(n)}" ${n === sel ? "selected" : ""}>${esc(n)} · ${esc(ctResumen(ed.tonos[n]))}</option>`).join("")}</select>
+        <button type="button" class="btn sm" data-ctplay="${k}" ${ed.tonos[k] ? "" : "disabled"} title="${LG("Escuchar", "Listen")}">▶</button></div>`;
+      }).join("")}
       ${USOS_CT.map(([k, l, h]) => `<div class="ct-uso"><div><b>${esc(ctLG(l))}</b><small class="muted">${esc(ctLG(h))}</small></div>
         <select data-ctuso="${k}" translate="no">${opts(ed.uso[k])}</select>
         <button type="button" class="btn sm" data-ctplay="${esc(ed.uso[k])}" ${ed.uso[k] && ed.tonos[ed.uso[k]] ? "" : "disabled"} title="${LG("Escuchar", "Listen")}">▶</button></div>`).join("")}
@@ -2402,12 +2421,12 @@ document.addEventListener("click", async (e) => {
     if (S.ctAbierto.has(k)) S.ctAbierto.delete(k); else S.ctAbierto.add(k);
     return renderTonos();
   }
-  if (b.dataset.ctsegdel !== undefined) { ed.tonos[n].splice(+b.dataset.ctsegdel, 1); S.tonosSucio.add(n); return renderTonos(); }
+  if (b.dataset.ctsegdel !== undefined) { ed.tonos[n].splice(+b.dataset.ctsegdel, 1); ctTocado(n); return renderTonos(); }
   if (b.dataset.ctsegadd) {
     if (ed.tonos[n].length >= 12) return toast(LG("Máximo 12 pitidos por tono", "At most 12 beeps per tone"), true);
     if (b.dataset.ctsegadd === "inicio") ed.tonos[n].unshift([0, 0, 250, 0]);
     else ed.tonos[n].push(b.dataset.ctsegadd === "pausa" ? [0, 0, 50, 0] : [1000, 0, 100, 2048]);
-    S.tonosSucio.add(n); return renderTonos();
+    ctTocado(n); return renderTonos();
   }
   if (b.dataset.ctdel) {
     const esNuevo = !(S.tonosSt.tonos || []).some((x) => x.nombre === b.dataset.ctdel);
@@ -2455,16 +2474,18 @@ document.addEventListener("change", (e) => {
     ed.tiempos[t.dataset.cttiempo] = Math.max(r.min, Math.min(r.max, Math.round(+t.value || 0)));
     return renderTonos();
   }
-  if (t.dataset.ctcopia) {
+  if (t.dataset.ctenlace) {
+    const k = t.dataset.ctenlace;
     if (!t.value || !ed.tonos[t.value]) return;
-    ed.tonos[t.dataset.ctcopia] = ed.tonos[t.value].map((x) => x.slice());
-    S.tonosSucio.add(t.dataset.ctcopia); return renderTonos();
+    ed.enlace[k] = t.value;
+    ed.tonos[k] = ed.tonos[t.value].map((x) => x.slice());
+    S.tonosSucio.add(k); return renderTonos();
   }
   if (t.dataset.ctv) {
     const n = t.closest("[data-ct]").dataset.ct, [i, j] = t.dataset.ctv.split(":").map(Number);
     const max = [4000, 4000, 5000, 16384][j], min = j === 2 ? 10 : 0;
     ed.tonos[n][i][j] = Math.max(min, Math.min(max, Math.round(+t.value || 0)));
-    S.tonosSucio.add(n); renderTonos();
+    ctTocado(n); renderTonos();
   }
 });
 
