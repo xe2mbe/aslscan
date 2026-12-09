@@ -2294,6 +2294,34 @@ function tonoTocar(segs) {
     t += dur;
   }
 }
+/* Biblioteca de tonos clásicos: [nombre, nombre en inglés, [[f1, f2, ms, volumen], …]] (frecuencia 0 = silencio) */
+const CT_BIBLIO = [
+  ["NEXTEL", "NEXTEL", [[1760, 0, 30, 2048], [0, 0, 30, 0], [1760, 0, 30, 2048], [0, 0, 30, 0], [1760, 0, 30, 2048]]],
+  ["NASA Quindar (inicio)", "NASA Quindar (start)", [[2525, 0, 250, 2048]]],
+  ["NASA Quindar (fin)", "NASA Quindar (end)", [[2475, 0, 250, 2048]]],
+  ["Roger beep", "Roger beep", [[1000, 0, 150, 2048]]],
+  ["Dos tonos subiendo", "Two tones rising", [[800, 0, 100, 2048], [1200, 0, 100, 2048]]],
+  ["Dos tonos bajando", "Two tones falling", [[1200, 0, 100, 2048], [800, 0, 100, 2048]]],
+  ["Chirrido subiendo", "Rising chirp", [[600, 0, 25, 2048], [800, 0, 25, 2048], [1000, 0, 25, 2048], [1200, 0, 25, 2048], [1400, 0, 25, 2048]]],
+  ["Chirrido bajando", "Falling chirp", [[1400, 0, 25, 2048], [1200, 0, 25, 2048], [1000, 0, 25, 2048], [800, 0, 25, 2048], [600, 0, 25, 2048]]],
+  ["Campanita", "Chime", [[1500, 0, 60, 2048], [0, 0, 20, 0], [1200, 0, 60, 2048], [0, 0, 20, 0], [900, 0, 90, 2048]]],
+  ["Motorola tono remoto", "Motorola tone remote", [[2175, 0, 200, 2048], [1950, 0, 175, 2048]]],
+  ["Morse K (cambio)", "Morse K (over)", [[800, 0, 180, 2048], [0, 0, 60, 0], [800, 0, 60, 2048], [0, 0, 60, 0], [800, 0, 180, 2048]]],
+  ["Morse R (recibido)", "Morse R (roger)", [[800, 0, 60, 2048], [0, 0, 60, 0], [800, 0, 180, 2048], [0, 0, 60, 0], [800, 0, 60, 2048]]],
+  ["Morse T", "Morse T", [[800, 0, 180, 2048]]],
+  ["Tecla DTMF #", "DTMF # key", [[941, 1477, 150, 2048]]]];
+function ctNuevo(segs, nota) {
+  const ed = S.tonosEd;
+  let i = 1; while (ed.tonos["ct" + i] !== undefined && !ed.borrar.includes("ct" + i)) i++;
+  if (i > 99) return toast(LG("Ya no hay lugar: van de ct1 a ct99", "No room left: they go from ct1 to ct99"), true);
+  const n = "ct" + i;
+  ed.borrar = ed.borrar.filter((x) => x !== n);
+  ed.tonos[n] = segs.map((x) => x.slice()); S.tonosSucio.add(n);
+  if (nota) S.ctNotas[n] = nota; else delete S.ctNotas[n];
+  renderTonos();
+  const c = $(`#tonosBox [data-ct="${n}"]`); if (c) c.scrollIntoView({ block: "center" });
+  tonoTocar(ed.tonos[n]);
+}
 function ctTocado(n) {
   const ed = S.tonosEd;
   S.tonosSucio.add(n);
@@ -2314,6 +2342,7 @@ async function loadTonos() {
   for (const [k, v] of Object.entries(st.interruptores || {})) S.tonosEd.inter[k] = v.valor;
   S.tonosSucio = new Set();
   S.ctAbierto = S.ctAbierto || new Set();
+  S.ctNotas = {};
   S.tonosEd.enlace = {};
   const igual = (a, b) => !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
   for (const k of Object.keys(ENLACE_CT)) {
@@ -2352,8 +2381,9 @@ function renderTonos() {
   const tarjeta = (n) => {
     const segs = ed.tonos[n], u = usado(n), en = ENLACE_CT[n];
     const sucioN = S.tonosSucio.has(n), abierto = sucioN || S.ctAbierto.has(n);
+    const nota = S.ctNotas[n] || ((st.tonos || []).find((x) => x.nombre === n) || {}).nota || "";
     return `<div class="ct-card${S.tonosSucio.has(n) ? " sucio" : ""}${en ? " ct-enl" : ""}" data-ct="${esc(n)}" translate="no">
-        <div class="ct-head">${en ? `<div><b>${esc(ctLG(en[0]))}</b> <code>${esc(n)}</code><small class="muted ct-desc">${esc(ctLG(en[1]))}</small></div>` : `<b>${esc(n)}</b>`}${u.length ? `<span class="chip ok">${esc(u.join(" · "))}</span>` : ""}${propio(n) || en ? "" : `<span class="chip" title="${LG("Viene de la plantilla de ASL; al cambiarlo se guarda en tu sección", "Comes from the ASL template; changing it saves it in your section")}">${LG("plantilla", "template")}</span>`}
+        <div class="ct-head">${en ? `<div><b>${esc(ctLG(en[0]))}</b> <code>${esc(n)}</code><small class="muted ct-desc">${esc(ctLG(en[1]))}</small></div>` : `<b>${esc(n)}</b>${nota ? ` <span class="muted ct-nota">${esc(nota)}</span>` : ""}`}${u.length ? `<span class="chip ok">${esc(u.join(" · "))}</span>` : ""}${propio(n) || en ? "" : `<span class="chip" title="${LG("Viene de la plantilla de ASL; al cambiarlo se guarda en tu sección", "Comes from the ASL template; changing it saves it in your section")}">${LG("plantilla", "template")}</span>`}
           <span class="ct-acc"><button type="button" class="btn sm" data-ctplay="${esc(n)}" ${segs ? "" : "disabled"}>▶ ${LG("Escuchar", "Listen")}</button>
           ${segs && !sucioN ? `<button type="button" class="btn sm ghost" data-ctabrir="${esc(n)}" aria-expanded="${abierto}">${abierto ? `▴ ${LG("Cerrar", "Close")}` : `✎ ${LG("Editar", "Edit")}`}</button>` : ""}
           ${!en && propio(n) && !u.length && (st.tonos || []).some((x) => x.nombre === n) ? `<button type="button" class="btn sm ghost" data-ctdel="${esc(n)}" title="${LG("Borrar", "Delete")}">🗑</button>` : ""}
@@ -2406,6 +2436,8 @@ function renderTonos() {
     <div class="ct-lista">${nombres.map(tarjeta).join("")}</div>
     <p class="muted ct-ayuda">${LG("Frecuencia 0 = silencio. Con dos frecuencias suenan juntas (como DTMF). Volumen normal: 2048.", "Frequency 0 = silence. With two frequencies they sound together (like DTMF). Normal volume: 2048.")}</p>
     <div class="row gap wrap"><button type="button" class="btn" id="btnCtNuevo">＋ ${LG("Nuevo tono", "New tone")}</button>
+      <select id="ctBiblio" class="ct-biblio"><option value="">📚 ${LG("Agregar uno clásico…", "Add a classic one…")}</option>${CT_BIBLIO.map(([es, en, segs], i) =>
+        `<option value="${i}">${esc(LG(es, en))} · ${esc(ctResumen(segs))}</option>`).join("")}</select>
       <button type="button" class="btn primary" id="btnCtGuardar" ${sucio ? "" : "disabled"}>${LG("Guardar en rpt.conf", "Save to rpt.conf")}</button>
       ${sucio ? `<span class="muted">${LG("Cambios sin guardar", "Unsaved changes")}</span>` : ""}</div>`;
 }
@@ -2434,21 +2466,13 @@ document.addEventListener("click", async (e) => {
     else if (await confirmBox(LG(`¿Borrar ${b.dataset.ctdel} de rpt.conf?`, `Delete ${b.dataset.ctdel} from rpt.conf?`), LG("Borrar", "Delete"))) { ed.borrar.push(b.dataset.ctdel); S.tonosSucio.delete(b.dataset.ctdel); }
     return renderTonos();
   }
-  if (b.id === "btnCtNuevo") {
-    let i = 1; while (ed.tonos["ct" + i] !== undefined && !ed.borrar.includes("ct" + i)) i++;
-    if (i > 99) return;
-    ed.borrar = ed.borrar.filter((x) => x !== "ct" + i);
-    ed.tonos["ct" + i] = [[1000, 0, 100, 2048]]; S.tonosSucio.add("ct" + i);
-    renderTonos();
-    const c = $(`#tonosBox [data-ct="ct${i}"]`); if (c) c.scrollIntoView({ block: "center" });
-    return;
-  }
+  if (b.id === "btnCtNuevo") return ctNuevo([[1000, 0, 100, 2048]], "");
   if (b.id === "btnCtGuardar") {
     const tonos = {};
     for (const nn of S.tonosSucio) if (ed.tonos[nn]) tonos[nn] = ed.tonos[nn];
     busy(b, true, LG("Guardando…", "Saving…"));
     try {
-      await api("api/tonos", { method: "PUT", json: { tonos, uso: ed.uso, borrar: ed.borrar, tiempos: ed.tiempos, interruptores: ed.inter } });
+      await api("api/tonos", { method: "PUT", json: { tonos, uso: ed.uso, borrar: ed.borrar, tiempos: ed.tiempos, interruptores: ed.inter, notas: S.ctNotas } });
       toast(LG("Guardado en rpt.conf", "Saved to rpt.conf")); loadTonos();
     } catch (err) { toast(err.message, true); busy(b, false); }
     return;
@@ -2473,6 +2497,11 @@ document.addEventListener("change", (e) => {
     const r = S.tonosSt.tiempos[t.dataset.cttiempo];
     ed.tiempos[t.dataset.cttiempo] = Math.max(r.min, Math.min(r.max, Math.round(+t.value || 0)));
     return renderTonos();
+  }
+  if (t.id === "ctBiblio") {
+    const p = CT_BIBLIO[+t.value]; t.value = "";
+    if (p) ctNuevo(p[2], p[0]);
+    return;
   }
   if (t.dataset.ctenlace) {
     const k = t.dataset.ctenlace;

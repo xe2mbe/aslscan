@@ -104,6 +104,23 @@ def _valor(secs, seccion, clave, _visto=None):
     return None, None
 
 
+def _comentarios(texto):
+    """{sección: {clave: comentario}} de los renglones «clave = valor ; comentario» (p. ej. «; NEXTEL»)."""
+    out, cur = {}, None
+    for ln in texto.splitlines():
+        m = HDR_RX.match(_sin_comentario(ln).strip())
+        if m:
+            cur = m.group(1).strip()
+            continue
+        i = ln.find(";")
+        if cur is None or i < 0:
+            continue
+        m = KEY_RX.match(ln[:i])
+        if m and m.group(2):
+            out.setdefault(cur, {}).setdefault(m.group(1).lower(), " ".join(ln[i + 1:].replace(";", " ").split())[:60])
+    return out
+
+
 def segmentos(valor):
     """«|t(f1,f2,ms,amp)(…)» → [[f1, f2, ms, amp], …]; None si no es un tono (p. ej. un archivo de sonido)."""
     v = (valor or "").strip()
@@ -150,7 +167,9 @@ def estado(cfg):
         return dict(base, motivo="Solo en nodos AllStarLink / HamVOIP")
     try:
         with open(RPT_CONF, encoding="utf-8", errors="replace") as f:
-            secs = parse(f.read())
+            texto = f.read()
+        secs = parse(texto)
+        notas = _comentarios(texto)
     except OSError as e:
         return dict(base, motivo="No pude leer {}: {}".format(RPT_CONF, e))
     nodo = _nodo(cfg)
@@ -173,6 +192,7 @@ def estado(cfg):
         for k, v in secs[s]["claves"].items():
             if CT_RX.match(k) or k in ENLACE:
                 tonos[k] = {"nombre": k, "valor": v, "segmentos": segmentos(v), "propio": s == tel,
+                            "nota": notas.get(s, {}).get(k, "") or (tonos.get(k) or {}).get("nota", ""),
                             "enlace": k in ENLACE}
     lista = sorted(tonos.values(), key=lambda t: (0, ENLACE.index(t["nombre"])) if t["enlace"]
                    else (1, int(CT_RX.match(t["nombre"]).group(1))))
@@ -276,7 +296,7 @@ def _escribir(texto):
     return copia
 
 
-def guardar(cfg, tonos, uso, borrar=None, tiempos=None, interruptores=None):
+def guardar(cfg, tonos, uso, borrar=None, tiempos=None, interruptores=None, notas=None):
     """tonos: {ctN: [[f1,f2,ms,amp],…]}; uso: {unlinkedct: "ctN"|""}; borrar: [ctN] propios a quitar."""
     st = estado(cfg)
     if not st["disponible"]:
@@ -340,7 +360,9 @@ def guardar(cfg, tonos, uso, borrar=None, tiempos=None, interruptores=None):
         eol = "\r\n" if "\r\n" in original else "\n"
         lineas = original.splitlines()
         for nombre, txt in nuevos.items():
-            poner(lineas, tel, nombre, txt)
+            nota = " ".join(str((notas or {}).get(nombre) or "").replace(";", " ").split())[:40]
+            nuevo = nombre not in existentes
+            poner(lineas, tel, nombre, txt + ("    ; " + nota if nota and nuevo else ""))
         for q in quitar:
             poner(lineas, tel, q, None)
         for k, v in cambios_uso.items():

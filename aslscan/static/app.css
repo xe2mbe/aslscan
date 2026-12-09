@@ -982,6 +982,8 @@ body.rol-lectura .fav-tab { pointer-events: auto; }
 .ct-seg input { margin: 0; padding: 5px 6px; font-size: .85rem; min-width: 0; }
 .ct-segh span { font-size: .7rem; color: var(--text3); text-transform: uppercase; letter-spacing: .04em; }
 .ct-res { font-size: .78rem; }
+.ct-nota { font-size: .78rem; }
+.ct-biblio { width: auto; max-width: 100%; margin: 0; }
 .ct-enl { border-left: 3px solid var(--accent); }
 .ct-ms { display: flex; align-items: center; gap: 6px; margin: 0; font-size: .85rem; }
 .ct-ms input { margin: 0; width: 110px; }
