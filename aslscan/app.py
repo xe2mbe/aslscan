@@ -619,6 +619,25 @@ def tonos_aplicar(req):
     return ok(aplicando=rptconf.aplicar(settings.load(), req.user["usuario"]))
 
 
+# ── Radio: interfaz SimpleUSB (simpleusb.conf) ───────────────────────────────
+@app.route("/api/radio", rol="admin")
+def radio_estado(req):
+    from . import radio
+    return jsonr(radio.estado(settings.load()))
+
+
+@app.route("/api/radio", ("PUT",), rol="admin")
+def radio_guardar(req):
+    from . import radio
+    return ok(**radio.guardar(settings.load(), req.json().get("cambios") or {}, req.user["usuario"]))
+
+
+@app.route("/api/radio/cargado", rol="admin")
+def radio_cargado(req):
+    from . import radio
+    return ok(texto=radio.cargado(settings.load()))
+
+
 # ── Ajustes ──────────────────────────────────────────────────────────────────
 NUM_KEYS = {"ab_keep": int, "ab_recv_keep": int, "hub_alerta_min": int, "azure_rate": int, "azure_pitch": int,
             "anuncio_max_seg": int, "anuncio_max_chars": int, "ptt_on_delay": float, "ptt_off_delay": float,

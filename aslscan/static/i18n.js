@@ -47,6 +47,8 @@
 
     // ── ASLSCAN ──
     "Tonos": "Tones", "Tonos de cortesía": "Courtesy tones",
+    "La interfaz USB entre el nodo y el radio. Se guarda en": "The USB interface between the node and the radio. It's saved in",
+    "(con copia del archivo anterior) y se aplica al momento, sin reiniciar Asterisk.": "(with a copy of the previous file) and applied right away, without restarting Asterisk.",
     "El tono que suena cuando alguien suelta el PTT. Se guarda en": "The tone that plays when someone releases the PTT. It's saved in",
     "(con copia del archivo anterior) y se aplica al reiniciar Asterisk.": "(with a copy of the previous file) and applied when Asterisk restarts.",
     "El dashboard de tu nodo": "Your node's dashboard",

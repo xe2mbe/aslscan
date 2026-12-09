@@ -985,6 +985,14 @@ body.rol-lectura .fav-tab { pointer-events: auto; }
 .ct-enl { border-left: 3px solid var(--accent); }
 .ct-ms { display: flex; align-items: center; gap: 6px; margin: 0; font-size: .85rem; }
 .ct-ms input { margin: 0; width: 110px; }
+.ct-uso.radio-sucio { background: color-mix(in srgb, var(--ok) 8%, transparent); }
+.ct-uso input[type=range] { width: 100%; margin: 0; }
+.radio-num { width: 80px; margin: 0; }
+.radio-aviso { margin: 10px 0 0; font-size: .85rem; color: var(--warn, var(--muted)); }
+.radio-ver { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 16px; margin-bottom: 10px; }
+.radio-ver > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.radio-ver code { overflow-wrap: anywhere; }
+.radio-pre { margin: 10px 0 0; padding: 10px; max-height: 320px; overflow: auto; font-size: .8rem; background: var(--surface2); border-radius: var(--radius-sm); white-space: pre-wrap; }
 .ct-desc { display: block; font-size: .76rem; margin-top: 2px; }
 .ct-copia { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px; font-size: .82rem; }
 .ct-copia select { margin: 0; flex: 1; min-width: 0; }
