@@ -46,7 +46,8 @@
       "The Telegram bot isn't active on this node. Ask the administrator to turn it on.",
 
     // ── ASLSCAN ──
-    "Tonos": "Tones", "Tonos de cortesía": "Courtesy tones",
+    "Tonos": "Tones", "Tonos de cortesía": "Courtesy tones", "Tonos y telemetría": "Tones and telemetry",
+    "El tono que suena cuando alguien suelta el PTT y la telemetría del nodo. Se guarda en": "The tone that plays when someone releases the PTT, and the node's telemetry. It's saved in",
     "La interfaz USB entre el nodo y el radio. Se guarda en": "The USB interface between the node and the radio. It's saved in",
     "(con copia del archivo anterior) y se aplica al momento, sin reiniciar Asterisk.": "(with a copy of the previous file) and applied right away, without restarting Asterisk.",
     "El tono que suena cuando alguien suelta el PTT. Se guarda en": "The tone that plays when someone releases the PTT. It's saved in",

@@ -9,6 +9,9 @@ Lee y cambia solo esto:
     enlaces app_rpt usa estos y no unlinkedct;
   · cuál ctN usa el nodo: unlinkedct (sin enlaces), linkunkeyct (al soltar
     alguien que llega por un enlace) y remotect (base remota enlazada);
+  · encender / apagar, en la sección del nodo: nounkeyct (sin tono de cortesía),
+    telemdefault (telemetría 0/1/2), holdofftelem y el volumen de la
+    telemetría (telemnomdb, telemduckdb);
   · dos tiempos: unkeywait (pausa entre que sueltas el PTT y el tono, en la
     sección de `wait_times =` del nodo) y hangtime (cuánto se queda arriba el
     transmisor después, en la sección del nodo).
@@ -39,6 +42,13 @@ USOS = ("unlinkedct", "linkunkeyct", "remotect")
 ENLACE = ("remotetx", "remotemon")      # tonos directos (no ctN) de la sección de telemetría
 # (clave, dónde va, mínimo, máximo) — ms
 TIEMPOS = {"unkeywait": ("espera", 0, 5000), "hangtime": ("nodo", 0, 10000)}
+# Encender / apagar, en la sección del nodo: (tipo, mínimo, máximo)
+#   nounkeyct     1 = sin tono de cortesía (ni su pausa)
+#   telemdefault  0 = telemetría apagada · 1 = encendida · 2 = solo un rato después de un comando
+#   holdofftelem  1 = esperar a que no haya nadie hablando para dar la telemetría
+#   telemnomdb / telemduckdb  volumen de la telemetría y cuánto baja mientras alguien habla (dB)
+INTERRUPTORES = {"nounkeyct": ("sino", 0, 1), "telemdefault": ("num", 0, 2), "holdofftelem": ("sino", 0, 1),
+                 "telemnomdb": ("num", -30, 10), "telemduckdb": ("num", -60, 0)}
 CT_RX = re.compile(r"^ct(\d{1,2})$")
 SEG_RX = re.compile(r"\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)")
 MAX_SEG = 12
@@ -183,8 +193,21 @@ def estado(cfg):
         except ValueError:
             v = None
         tiempos[k] = {"valor": v, "propio": de == sec, "min": lo, "max": hi}
+    inter = {}
+    for k, (tipo, lo, hi) in INTERRUPTORES.items():
+        v, de = _valor(secs, nodo, k)
+        v = (v or "").strip()
+        if tipo == "sino" and v:
+            n = 1 if v.lower() in ("1", "yes", "y", "true", "on") else 0
+        else:
+            try:
+                n = int(float(v)) if v else None
+            except ValueError:
+                n = None
+        inter[k] = {"valor": n, "texto": v, "propio": de == nodo, "de": de or "", "min": lo, "max": hi}
     return dict(base, disponible=True, nodo=nodo, seccion_telemetria=tel, seccion_espera=esp if esp in secs else "",
-                tonos=lista, uso=uso, tiempos=tiempos, pendiente=pendiente(), puede_aplicar=bool(_comando_reinicio()))
+                tonos=lista, uso=uso, tiempos=tiempos, interruptores=inter,
+                pendiente=pendiente(), puede_aplicar=bool(_comando_reinicio()))
 
 
 # ── Escribir ─────────────────────────────────────────────────────────────────
@@ -253,7 +276,7 @@ def _escribir(texto):
     return copia
 
 
-def guardar(cfg, tonos, uso, borrar=None, tiempos=None):
+def guardar(cfg, tonos, uso, borrar=None, tiempos=None, interruptores=None):
     """tonos: {ctN: [[f1,f2,ms,amp],…]}; uso: {unlinkedct: "ctN"|""}; borrar: [ctN] propios a quitar."""
     st = estado(cfg)
     if not st["disponible"]:
@@ -291,6 +314,19 @@ def guardar(cfg, tonos, uso, borrar=None, tiempos=None):
             raise ValueError("{} va de {} a {} ms".format(k, lo, hi))
         if v != st["tiempos"][k]["valor"]:
             cambios_t[k] = v
+    cambios_i = {}
+    for k, v in (interruptores or {}).items():
+        if k not in INTERRUPTORES:
+            continue
+        _t, lo, hi = INTERRUPTORES[k]
+        try:
+            v = int(float(v))
+        except (TypeError, ValueError):
+            raise ValueError("Valor inválido en {}".format(k))
+        if not lo <= v <= hi:
+            raise ValueError("{} va de {} a {}".format(k, lo, hi))
+        if v != st["interruptores"][k]["valor"]:
+            cambios_i[k] = v
     for q in quitar:
         t = next((x for x in st["tonos"] if x["nombre"] == q), None)
         if not t or not t["propio"]:
@@ -311,6 +347,8 @@ def guardar(cfg, tonos, uso, borrar=None, tiempos=None):
             poner(lineas, nodo, k, v or None)
         for k, v in cambios_t.items():
             poner(lineas, nodo if TIEMPOS[k][0] == "nodo" else st["seccion_espera"], k, str(v))
+        for k, v in cambios_i.items():
+            poner(lineas, nodo, k, str(v))
         texto = eol.join(lineas) + (eol if original.endswith(("\n", "\r")) else "")
         if texto == original:
             return estado(cfg)
@@ -322,7 +360,11 @@ def guardar(cfg, tonos, uso, borrar=None, tiempos=None):
     log.info("Tonos guardados en rpt.conf (copia anterior: %s): %s%s%s", os.path.basename(copia),
              ", ".join(sorted(nuevos)) or "-", "; quitados " + ", ".join(quitar) if quitar else "",
              ("; uso " + ", ".join("{}={}".format(k, v or "ninguno") for k, v in cambios_uso.items()) if cambios_uso else "") +
-             ("; tiempos " + ", ".join("{}={}".format(k, v) for k, v in cambios_t.items()) if cambios_t else ""))
+             ("; tiempos " + ", ".join("{}={}".format(k, v) for k, v in cambios_t.items()) if cambios_t else "") +
+             ("; " + ", ".join("{}={}".format(k, v) for k, v in cambios_i.items()) if cambios_i else ""))
+    if "telemdefault" in cambios_i:
+        from . import settings
+        settings.save({"cxa_telem_antes": ""})    # ya no aplica lo que guardó «Avisos de conexión»
     return estado(cfg)
 
 

@@ -2304,6 +2304,8 @@ async function loadTonos() {
   for (const [k] of USOS_CT) S.tonosEd.uso[k] = ((st.uso || {})[k] || {}).valor || "";
   S.tonosEd.tiempos = {};
   for (const [k, v] of Object.entries(st.tiempos || {})) S.tonosEd.tiempos[k] = v.valor;
+  S.tonosEd.inter = {};
+  for (const [k, v] of Object.entries(st.interruptores || {})) S.tonosEd.inter[k] = v.valor;
   S.tonosSucio = new Set();
   renderTonos();
   if (st.aplicando && st.aplicando.estado === "aplicando") setTimeout(() => { if (S.setSec === "tonos") loadTonos(); }, 3000);
@@ -2315,7 +2317,8 @@ function renderTonos() {
   const enlaceN = Object.keys(ENLACE_CT).filter((n) => ed.tonos[n] !== undefined);
   const ap = st.aplicando || {};
   const sucio = S.tonosSucio.size || USOS_CT.some(([k]) => ed.uso[k] !== (((st.uso || {})[k] || {}).valor || "")) || ed.borrar.length
-    || Object.keys(ed.tiempos || {}).some((k) => ed.tiempos[k] !== st.tiempos[k].valor);
+    || Object.keys(ed.tiempos || {}).some((k) => ed.tiempos[k] !== st.tiempos[k].valor)
+    || Object.keys(ed.inter || {}).some((k) => ed.inter[k] !== st.interruptores[k].valor);
   const TIEMPO_TXT = {
     unkeywait: [LG("Pausa antes del tono", "Pause before the tone"), LG("Desde que sueltas el PTT hasta que el nodo transmite el tono. Si tu radio no alcanza a pasar a recibir, súbela (HamVOIP traía 800 ms).", "From when you release the PTT until the node transmits the tone. If your radio can't switch back to receive in time, raise it (HamVOIP used 800 ms).")],
     hangtime: [LG("Cola después del tono", "Hang time after the tone"), LG("Cuánto se queda transmitiendo el nodo después del tono.", "How long the node keeps transmitting after the tone.")] };
@@ -2347,7 +2350,25 @@ function renderTonos() {
           : `<p class="muted">${LG("Es un archivo de sonido", "It's a sound file")}: <code>${esc(((st.tonos || []).find((x) => x.nombre === n) || {}).valor)}</code></p>`}
       </div>`;
   };
-  box.innerHTML = aviso + `
+  const IN = st.interruptores || {}, ei = ed.inter || {};
+  const inDe = (k) => IN[k] && !IN[k].propio ? `<small class="muted">${IN[k].de ? LG(`de la plantilla [${esc(IN[k].de)}]`, `from template [${esc(IN[k].de)}]`) : LG("sin poner: vale lo de fábrica", "not set: driver default")}</small>` : "";
+  const inFila = (k, t, h, ctl) => IN[k] ? `<div class="ct-uso"><div><b>${t}</b> <code translate="no">${k}</code><small class="muted">${h}</small>${inDe(k)}</div>${ctl}</div>` : "";
+  const ctApagado = ei.nounkeyct === 1;
+  const tarjetaInter = `<div class="bk-card"><h4>${LG("Encender / apagar", "On / off")}</h4>
+    ${inFila("nounkeyct", LG("Tono de cortesía", "Courtesy tone"), LG("Apagado: al soltar el PTT no suena ningún tono (ni el de «Sin enlaces» ni los de enlazado) y no hay pausa.", "Off: no tone plays when the PTT is released (neither «Not linked» nor the linked ones) and there's no pause."),
+      `<select data-ctinter="nounkeyct"><option value="0" ${!ctApagado ? "selected" : ""}>${LG("Encendido", "On")}</option><option value="1" ${ctApagado ? "selected" : ""}>${LG("Apagado", "Off")}</option></select><span></span>`)}
+    ${inFila("telemdefault", LG("Telemetría", "Telemetry"), LG("Los mensajes de voz y sonidos del nodo: «connected / disconnected», estado de enlaces, respuestas a comandos DTMF. La identificación (ID) no se apaga con esto.", "The node's voice messages and sounds: «connected / disconnected», link status, answers to DTMF commands. The station ID is not turned off by this."),
+      `<select data-ctinter="telemdefault">${[[1, LG("Encendida", "On")], [0, LG("Apagada", "Off")], [2, LG("Solo un rato después de un comando", "Only for a while after a command")]].map(([v, l]) =>
+        `<option value="${v}" ${ei.telemdefault === v || (ei.telemdefault == null && v === 1) ? "selected" : ""}>${l}</option>`).join("")}</select><span></span>`)}
+    ${inFila("holdofftelem", LG("Esperar a que nadie hable", "Wait until nobody is talking"), LG("La telemetría espera a que no haya señal en el radio ni en los enlaces.", "Telemetry waits until there's no signal on the radio or the links."),
+      `<select data-ctinter="holdofftelem"><option value="0" ${ei.holdofftelem !== 1 ? "selected" : ""}>${LG("No", "No")}</option><option value="1" ${ei.holdofftelem === 1 ? "selected" : ""}>${LG("Sí", "Yes")}</option></select><span></span>`)}
+    ${inFila("telemnomdb", LG("Volumen de la telemetría", "Telemetry volume"), LG("En dB. 0 = normal; negativo = más bajo.", "In dB. 0 = normal; negative = lower."),
+      `<label class="ct-ms"><input type="number" data-ctinter="telemnomdb" value="${ei.telemnomdb == null ? "" : ei.telemnomdb}" min="${IN.telemnomdb && IN.telemnomdb.min}" max="${IN.telemnomdb && IN.telemnomdb.max}" step="1"> dB</label><span></span>`)}
+    ${inFila("telemduckdb", LG("Cuánto baja mientras alguien habla", "How much it drops while someone talks"), LG("En dB, siempre negativo. Si la telemetría sale encima de una voz, se oye así de más bajo.", "In dB, always negative. If telemetry plays over a voice, it's this much lower."),
+      `<label class="ct-ms"><input type="number" data-ctinter="telemduckdb" value="${ei.telemduckdb == null ? "" : ei.telemduckdb}" min="${IN.telemduckdb && IN.telemduckdb.min}" max="${IN.telemduckdb && IN.telemduckdb.max}" step="1"> dB</label><span></span>`)}
+    ${ctApagado ? `<p class="radio-aviso">⚠ ${LG("Con el tono de cortesía apagado, lo que elijas abajo no suena.", "With the courtesy tone off, what you choose below doesn't play.")}</p>` : ""}
+    <p class="muted ct-ayuda">${LG("También el anuncio de conexión de ASL depende de la telemetría (Ajustes → Avisos de conexión).", "ASL's connection announcement also depends on telemetry (Settings → Connection notices).")}</p></div>`;
+  box.innerHTML = aviso + tarjetaInter + `
     ${tiempos.length ? `<div class="bk-card"><h4>${LG("Tiempos", "Timing")}</h4>${tiempos.map((k) => `<div class="ct-uso"><div><b>${esc(TIEMPO_TXT[k][0])}</b> <code>${k}</code><small class="muted">${esc(TIEMPO_TXT[k][1])}</small></div>
         <label class="ct-ms"><input type="number" inputmode="numeric" data-cttiempo="${k}" value="${ed.tiempos[k] == null ? "" : ed.tiempos[k]}" min="${st.tiempos[k].min}" max="${st.tiempos[k].max}" step="50"> ms</label><span></span></div>`).join("")}</div>` : ""}
     ${enlaceN.length ? `<h4 class="bk-sub">${LG("Cuando el nodo está enlazado", "When the node is linked")}</h4>
@@ -2399,7 +2420,7 @@ document.addEventListener("click", async (e) => {
     for (const nn of S.tonosSucio) if (ed.tonos[nn]) tonos[nn] = ed.tonos[nn];
     busy(b, true, LG("Guardando…", "Saving…"));
     try {
-      await api("api/tonos", { method: "PUT", json: { tonos, uso: ed.uso, borrar: ed.borrar, tiempos: ed.tiempos } });
+      await api("api/tonos", { method: "PUT", json: { tonos, uso: ed.uso, borrar: ed.borrar, tiempos: ed.tiempos, interruptores: ed.inter } });
       toast(LG("Guardado en rpt.conf", "Saved to rpt.conf")); loadTonos();
     } catch (err) { toast(err.message, true); busy(b, false); }
     return;
@@ -2415,6 +2436,11 @@ document.addEventListener("change", (e) => {
   if (!e.target.closest("#tonosBox")) return;
   const ed = S.tonosEd, t = e.target;
   if (t.dataset.ctuso) { ed.uso[t.dataset.ctuso] = t.value; return renderTonos(); }
+  if (t.dataset.ctinter) {
+    const r = S.tonosSt.interruptores[t.dataset.ctinter];
+    ed.inter[t.dataset.ctinter] = t.value === "" ? r.valor : Math.max(r.min, Math.min(r.max, Math.round(+t.value || 0)));
+    return renderTonos();
+  }
   if (t.dataset.cttiempo) {
     const r = S.tonosSt.tiempos[t.dataset.cttiempo];
     ed.tiempos[t.dataset.cttiempo] = Math.max(r.min, Math.min(r.max, Math.round(+t.value || 0)));
