@@ -467,7 +467,7 @@ function showSet(k) {
   if (k === "celulares") loadMoviles();
   if (k === "telegram") loadBotSt();
   if (k === "tonos") loadTonos();
-  if (k === "radio") loadRadio();
+  if (k === "radio") { S.radioHecho = null; loadRadio(); }
   if (k === "voz") { loadVoz(); loadPron(); }
   if (k === "clima") loadClima();
   if (k === "alertas") loadAlertasSet();
@@ -2503,12 +2503,19 @@ function renderRadio() {
   const dis = st.editable ? "" : "disabled";
   const sucios = radioSucios();
   const de = (k) => { const v = st.valores[k]; return v.propio ? "" : `<small class="muted">${v.de ? LG(`de la plantilla [${esc(v.de)}]`, `from template [${esc(v.de)}]`) : LG("valor de fábrica", "driver default")}</small>`; };
-  const fila = (k, t, h, ctl) => `<div class="ct-uso${sucios.includes(k) ? " radio-sucio" : ""}"><div><b>${esc(t())}</b> <code translate="no">${k}</code><small class="muted">${esc(h())}</small>${de(k)}</div>${ctl}</div>`;
+  const recien = new Set(S.radioHecho && S.radioHecho.hechos ? S.radioHecho.hechos.map((x) => x.k) : []);
+  const fila = (k, t, h, ctl) => `<div class="ct-uso${sucios.includes(k) ? " radio-sucio" : ""}${recien.has(k) && !sucios.includes(k) ? " radio-hecho" : ""}"><div><b>${esc(t())}</b> <code translate="no">${k}</code><small class="muted">${esc(h())}</small>${de(k)}</div>${ctl}</div>`;
   const avisoDup = st.duplex !== "" && +st.duplex >= 2 && (ed.rxondelay > 0 || ed.txoffdelay > 0)
     ? `<p class="radio-aviso">⚠ ${LG(`El nodo tiene duplex = ${esc(st.duplex)} en rpt.conf (repetidor). Estas esperas son para nodos simplex; en un repetidor pueden cortar el principio de cada transmisión.`, `The node has duplex = ${esc(st.duplex)} in rpt.conf (repeater). These waits are for simplex nodes; on a repeater they can clip the start of every transmission.`)}</p>` : "";
   const sino = (k) => `<label class="ct-ms"><input type="checkbox" data-radio="${k}" ${ed[k] ? "checked" : ""} ${dis}> ${k === "invertptt"
     ? (ed[k] ? LG("abierto para transmitir", "open to transmit") : LG("a tierra para transmitir", "ground to transmit")) : (ed[k] ? LG("sí", "yes") : "no")}</label><span></span>`;
-  box.innerHTML = `
+  const h = S.radioHecho, hora = h ? `${pad2(h.t.getHours())}:${pad2(h.t.getMinutes())}` : "";
+  const hecho = !h ? "" : h.error
+    ? `<div class="upd-box new"><b>❌ ${hora} · ${esc(h.error)}</b></div>`
+    : `<div class="upd-box"><b>✅ ${LG(`Aplicado en vivo y guardado en simpleusb.conf a las ${hora}`, `Applied live and saved to simpleusb.conf at ${hora}`)}</b>
+        <ul class="radio-hechos">${h.hechos.map((x) => `<li><code translate="no">${x.k}</code>: ${esc(radioTxt(x.k, x.antes))} → <b>${esc(radioTxt(x.k, x.ahora))}</b></li>`).join("")}</ul>
+        <div class="muted" style="font-size:.84rem">${LG("Ya está funcionando: no hace falta reiniciar Asterisk. Si no te gusta, usa «Deshacer el último cambio».", "It's already working: no need to restart Asterisk. If you don't like it, use «Undo last change».")}</div></div>`;
+  box.innerHTML = hecho + `
     ${st.editable ? "" : `<div class="upd-box new"><b>ℹ ${esc(st.motivo_editar || "")}</b></div>`}
     <p class="muted ct-ayuda">${LG("Interfaz", "Interface")} <code translate="no">[${esc(st.dispositivo)}]</code> · rxchannel <code translate="no">${esc(st.rxchannel)}</code></p>
     <div class="bk-card"><h4>${LG("1 · Niveles de audio", "1 · Audio levels")}</h4>
@@ -2541,13 +2548,19 @@ function renderRadio() {
       ${sucios.length ? `<button type="button" class="btn ghost" id="btnRadioDescartar">${LG("Descartar", "Discard")}</button><span class="muted">${LG("Sin aplicar", "Not applied")}: ${sucios.map(esc).join(", ")}</span>` : ""}
       ${!sucios.length && S.radioAntes ? `<button type="button" class="btn ghost" id="btnRadioDeshacer">↶ ${LG("Deshacer el último cambio", "Undo last change")}</button>` : ""}</div>` : ""}`;
 }
+const radioTxt = (k, v) => RADIO_RET.some(([x]) => x === k) ? `${v * 20} ms` : typeof v === "boolean" ? (v ? LG("sí", "yes") : "no") : String(v);
 async function radioMandar(cambios, b, msg) {
   busy(b, true, LG("Aplicando…", "Applying…"));
+  const previo = {};
+  for (const k of Object.keys(cambios)) previo[k] = S.radioSt.valores[k].normal;
   try {
     const r = await api("api/radio", { method: "PUT", json: { cambios } });
     S.radioAntes = r.antes && Object.keys(r.antes).length ? r.antes : null;
-    toast(msg);
-  } catch (err) { toast(err.message, true); }
+    const hechos = (r.cambiados || []).map((k) => ({ k, antes: previo[k], ahora: r.valores[k].normal }));
+    S.radioHecho = hechos.length ? { t: new Date(), hechos } : null;
+    if (!hechos.length) toast(LG("No había nada que cambiar", "Nothing to change"));
+    else toast(msg);
+  } catch (err) { S.radioHecho = { t: new Date(), error: err.message }; toast(err.message, true); }
   loadRadio();
 }
 document.addEventListener("click", async (e) => {

@@ -985,7 +985,9 @@ body.rol-lectura .fav-tab { pointer-events: auto; }
 .ct-enl { border-left: 3px solid var(--accent); }
 .ct-ms { display: flex; align-items: center; gap: 6px; margin: 0; font-size: .85rem; }
 .ct-ms input { margin: 0; width: 110px; }
-.ct-uso.radio-sucio { background: color-mix(in srgb, var(--ok) 8%, transparent); }
+.ct-uso.radio-sucio { background: color-mix(in srgb, var(--warn) 10%, transparent); }
+.ct-uso.radio-hecho { background: color-mix(in srgb, var(--ok) 10%, transparent); }
+.radio-hechos { margin: 6px 0; padding-left: 20px; }
 .ct-uso input[type=range] { width: 100%; margin: 0; }
 .radio-num { width: 80px; margin: 0; }
 .radio-aviso { margin: 10px 0 0; font-size: .85rem; color: var(--warn, var(--muted)); }
