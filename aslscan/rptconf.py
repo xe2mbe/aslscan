@@ -262,18 +262,31 @@ def _rango(lineas, seccion):
     return ini, len(lineas)
 
 
-def poner(lineas, seccion, clave, valor):
-    """Cambia (o agrega) «clave = valor» dentro de la sección; valor None la quita."""
-    ini, fin = _rango(lineas, seccion)
+def _renglones(lineas, ini, fin, clave):
+    out = []
     for i in range(ini + 1, fin):
         m = KEY_RX.match(_sin_comentario(lineas[i]))
         if m and m.group(1).lower() == clave:
-            if valor is None:
-                del lineas[i]
-                return
-            com = lineas[i][len(_sin_comentario(lineas[i])):]
-            lineas[i] = "{} = {}{}".format(clave, valor, ("    " + com.strip()) if com.strip() else "")
+            out.append(i)
+    return out
+
+
+def poner(lineas, seccion, clave, valor):
+    """Cambia (o agrega) «clave = valor» dentro de la sección; valor None la quita.
+    Si la clave está repetida en la sección se deja solo un renglón: con dos, la página y Asterisk
+    podrían leer valores distintos."""
+    ini, fin = _rango(lineas, seccion)
+    idx = _renglones(lineas, ini, fin, clave)
+    for i in reversed(idx[1:]):
+        del lineas[i]
+    if idx:
+        i = idx[0]
+        if valor is None:
+            del lineas[i]
             return
+        com = lineas[i][len(_sin_comentario(lineas[i])):]
+        lineas[i] = "{} = {}{}".format(clave, valor, ("    " + com.strip()) if com.strip() else "")
+        return
     if valor is None:
         return
     pos = ini + 1           # después del último renglón con clave de la sección
@@ -389,6 +402,9 @@ def guardar(cfg, tonos, uso, borrar=None, tiempos=None, interruptores=None, nota
             poner_nota(lineas, tel if nombre in nuevos else t["de"], nombre, _nota(nota))
         for k, v in cambios_uso.items():
             poner(lineas, nodo, k, v or None)
+            if not v and (_valor(parse(eol.join(lineas)), nodo, k)[0] or "").strip():
+                # la plantilla trae un tono: «ninguno» tiene que quedar escrito, vacío, en la sección del nodo
+                poner(lineas, nodo, k, "")
         for k, v in cambios_t.items():
             poner(lineas, nodo if TIEMPOS[k][0] == "nodo" else st["seccion_espera"], k, str(v))
         for k, v in cambios_i.items():
