@@ -2347,10 +2347,7 @@ function renderTonos() {
   const nombres = Object.keys(ed.tonos).filter((n) => !ed.borrar.includes(n) && !ENLACE_CT[n]).sort((a, b) => ctNum(a) - ctNum(b));
   const enlaceN = Object.keys(ENLACE_CT).filter((n) => ed.tonos[n] !== undefined);
   const ap = st.aplicando || {};
-  const sucio = S.tonosSucio.size || USOS_CT.some(([k]) => ed.uso[k] !== (((st.uso || {})[k] || {}).valor || "")) || ed.borrar.length
-    || Object.keys(ed.tiempos || {}).some((k) => ed.tiempos[k] !== st.tiempos[k].valor)
-    || Object.keys(ed.inter || {}).some((k) => ed.inter[k] !== st.interruptores[k].valor)
-    || ctNotasCambiadas().length;
+  const sucio = tonosHaySucio();
   const TIEMPO_TXT = {
     unkeywait: [LG("Pausa antes del tono", "Pause before the tone"), LG("Desde que sueltas el PTT hasta que el nodo transmite el tono. Si tu radio no alcanza a pasar a recibir, súbela (HamVOIP traía 800 ms).", "From when you release the PTT until the node transmits the tone. If your radio can't switch back to receive in time, raise it (HamVOIP used 800 ms).")],
     hangtime: [LG("Cola después del tono", "Hang time after the tone"), LG("Cuánto se queda transmitiendo el nodo después del tono.", "How long the node keeps transmitting after the tone.")] };
@@ -2428,8 +2425,24 @@ function renderTonos() {
     <p class="muted ct-ayuda">${LG("Frecuencia 0 = silencio. Con dos frecuencias suenan juntas (como DTMF). Volumen normal: 2048.", "Frequency 0 = silence. With two frequencies they sound together (like DTMF). Normal volume: 2048.")}</p>
     <div class="row gap wrap"><button type="button" class="btn" id="btnCtNuevo">＋ ${LG("Nuevo tono", "New tone")}</button>
       <button type="button" class="btn primary" id="btnCtGuardar" ${sucio ? "" : "disabled"}>${LG("Guardar en rpt.conf", "Save to rpt.conf")}</button>
-      ${sucio ? `<span class="muted">${LG("Cambios sin guardar", "Unsaved changes")}</span>` : ""}</div>`;
+      <span class="muted" id="ctSucioTxt">${sucio ? LG("Cambios sin guardar", "Unsaved changes") : ""}</span></div>`;
 }
+function tonosHaySucio() {
+  const st = S.tonosSt || {}, ed = S.tonosEd || {};
+  return !!(S.tonosSucio.size || USOS_CT.some(([k]) => ed.uso[k] !== (((st.uso || {})[k] || {}).valor || "")) || ed.borrar.length
+    || Object.keys(ed.tiempos || {}).some((k) => ed.tiempos[k] !== st.tiempos[k].valor)
+    || Object.keys(ed.inter || {}).some((k) => ed.inter[k] !== st.interruptores[k].valor)
+    || ctNotasCambiadas().length);
+}
+/* Mientras se escribe: solo el botón y el aviso, sin redibujar (redibujar quita el cursor del campo) */
+function tonosBarra() {
+  const sucio = tonosHaySucio(), b = $("#btnCtGuardar"), t = $("#ctSucioTxt");
+  if (b) b.disabled = !sucio;
+  if (t) t.textContent = sucio ? LG("Cambios sin guardar", "Unsaved changes") : "";
+  for (const n of S.tonosSucio) { const c = document.querySelector(`#tonosBox [data-ct="${n}"]`); if (c) c.classList.add("sucio"); }
+}
+/* Al salir de un campo para pulsar un botón no se redibuja: si no, el botón cambia bajo el dedo y el clic se pierde */
+const ctRender = () => (S.pulsando ? tonosBarra() : renderTonos());
 document.addEventListener("click", async (e) => {
   if (!e.target.closest("#tonosBox")) return;
   const ed = S.tonosEd;
@@ -2480,16 +2493,16 @@ document.addEventListener("change", (e) => {
   if (t.dataset.ctinter) {
     const r = S.tonosSt.interruptores[t.dataset.ctinter];
     ed.inter[t.dataset.ctinter] = t.value === "" ? r.valor : Math.max(r.min, Math.min(r.max, Math.round(+t.value || 0)));
-    return renderTonos();
+    return t.tagName === "SELECT" ? renderTonos() : ctRender();
   }
   if (t.dataset.cttiempo) {
     const r = S.tonosSt.tiempos[t.dataset.cttiempo];
     ed.tiempos[t.dataset.cttiempo] = Math.max(r.min, Math.min(r.max, Math.round(+t.value || 0)));
-    return renderTonos();
+    return ctRender();
   }
   if (t.dataset.ctnota !== undefined) {
     S.ctNotas[t.dataset.ctnota] = t.value.replace(/;/g, " ").split(/\s+/).filter(Boolean).join(" ").slice(0, 40);
-    return renderTonos();
+    return ctRender();
   }
   if (t.dataset.ctenlace) {
     const k = t.dataset.ctenlace;
@@ -2502,9 +2515,37 @@ document.addEventListener("change", (e) => {
     const n = t.closest("[data-ct]").dataset.ct, [i, j] = t.dataset.ctv.split(":").map(Number);
     const max = [4000, 4000, 5000, 16384][j], min = j === 2 ? 10 : 0;
     ed.tonos[n][i][j] = Math.max(min, Math.min(max, Math.round(+t.value || 0)));
-    ctTocado(n); renderTonos();
+    ctTocado(n); ctRender();
   }
 });
+/* Mientras se escribe en un campo de Tonos se guarda el valor y se habilita «Guardar» (antes había que dar Enter) */
+document.addEventListener("input", (e) => {
+  const t = e.target;
+  if (!t.closest || !t.closest("#tonosBox") || t.tagName !== "INPUT" || t.value === "") return;
+  const ed = S.tonosEd;
+  if (t.dataset.ctv) {
+    const n = t.closest("[data-ct]").dataset.ct, [i, j] = t.dataset.ctv.split(":").map(Number);
+    const max = [4000, 4000, 5000, 16384][j], min = j === 2 ? 10 : 0;
+    ed.tonos[n][i][j] = Math.max(min, Math.min(max, Math.round(+t.value || 0)));
+    ctTocado(n);
+    const r = t.closest("[data-ct]").querySelector(".ct-segs .ct-res"); if (r) r.textContent = ctResumen(ed.tonos[n]);
+  } else if (t.dataset.cttiempo) {
+    const r = S.tonosSt.tiempos[t.dataset.cttiempo];
+    ed.tiempos[t.dataset.cttiempo] = Math.max(r.min, Math.min(r.max, Math.round(+t.value || 0)));
+  } else if (t.dataset.ctinter) {
+    const r = S.tonosSt.interruptores[t.dataset.ctinter];
+    ed.inter[t.dataset.ctinter] = Math.max(r.min, Math.min(r.max, Math.round(+t.value || 0)));
+  } else if (t.dataset.ctnota !== undefined) {
+    S.ctNotas[t.dataset.ctnota] = t.value.replace(/;/g, " ").split(/\s+/).filter(Boolean).join(" ").slice(0, 40);
+  } else return;
+  tonosBarra();
+});
+/* Se está pulsando un botón de Tonos o Radio: el «change» del campo que se deja no redibuja */
+document.addEventListener("pointerdown", (e) => {
+  if (!e.target.closest || !e.target.closest("#tonosBox button, #radioBox button")) return;
+  S.pulsando = true;
+  setTimeout(() => { S.pulsando = false; }, 800);
+}, true);
 
 /* ── Radio: interfaz SimpleUSB (simpleusb.conf) ──────────────────────────── */
 const RADIO_NIVELES = [
@@ -2592,7 +2633,7 @@ function renderRadio() {
     </div>
     ${st.editable ? `<div class="row gap wrap">
       <button type="button" class="btn primary" id="btnRadioGuardar" ${sucios.length ? "" : "disabled"}>${LG("Aplicar y guardar", "Apply and save")}</button>
-      ${sucios.length ? `<button type="button" class="btn ghost" id="btnRadioDescartar">${LG("Descartar", "Discard")}</button><span class="muted">${LG("Sin aplicar", "Not applied")}: ${sucios.map(esc).join(", ")}</span>` : ""}
+      ${sucios.length ? `<button type="button" class="btn ghost" id="btnRadioDescartar">${LG("Descartar", "Discard")}</button>` : ""}<span class="muted" id="radioSucioTxt">${sucios.length ? `${LG("Sin aplicar", "Not applied")}: ${sucios.map(esc).join(", ")}` : ""}</span>
       ${!sucios.length && S.radioAntes ? `<button type="button" class="btn ghost" id="btnRadioDeshacer">↶ ${LG("Deshacer el último cambio", "Undo last change")}</button>` : ""}</div>` : ""}`;
 }
 const radioTxt = (k, v) => RADIO_RET.some(([x]) => x === k) ? `${v * 20} ms` : typeof v === "boolean" ? (v ? LG("sí", "yes") : "no") : String(v);
@@ -2635,11 +2676,25 @@ document.addEventListener("click", async (e) => {
     busy(b, false);
   }
 });
+function radioValor(k, v) {
+  return RADIO_RET.some(([x]) => x === k) ? Math.max(0, Math.min(S.radioSt.max_cuadros, Math.round((+v || 0) / 20)))
+    : Math.max(0, Math.min(999, Math.round(+v || 0)));
+}
+/* Mientras se escribe o se mueve la barra: guardar el valor y habilitar «Aplicar y guardar» sin redibujar */
+function radioBarra() {
+  const sucios = radioSucios(), b = $("#btnRadioGuardar"), t = $("#radioSucioTxt");
+  if (b) b.disabled = !sucios.length;
+  if (t) t.textContent = sucios.length ? `${LG("Sin aplicar", "Not applied")}: ${sucios.join(", ")}` : "";
+}
 document.addEventListener("input", (e) => {
   const t = e.target;
-  if (!t.closest || !t.closest("#radioBox") || t.type !== "range") return;
-  const n = t.parentElement.querySelector(`input[type=number][data-radio="${t.dataset.radio}"]`);
-  if (n) n.value = t.value;
+  if (!t.closest || !t.closest("#radioBox") || !t.dataset.radio || t.tagName !== "INPUT" || t.type === "checkbox") return;
+  if (t.type === "range") {
+    const n = t.parentElement.querySelector(`input[type=number][data-radio="${t.dataset.radio}"]`);
+    if (n) n.value = t.value;
+  } else if (t.value === "") return;
+  S.radioEd[t.dataset.radio] = radioValor(t.dataset.radio, t.value);
+  radioBarra();
 });
 document.addEventListener("change", (e) => {
   const t = e.target;
@@ -2647,8 +2702,8 @@ document.addEventListener("change", (e) => {
   const k = t.dataset.radio, ed = S.radioEd;
   if (t.type === "checkbox") ed[k] = t.checked;
   else if (t.tagName === "SELECT") ed[k] = t.value;
-  else if (RADIO_RET.some(([x]) => x === k)) ed[k] = Math.max(0, Math.min(S.radioSt.max_cuadros, Math.round((+t.value || 0) / 20)));
-  else ed[k] = Math.max(0, Math.min(999, Math.round(+t.value || 0)));
+  else ed[k] = radioValor(k, t.value);
+  if (S.pulsando && t.tagName === "INPUT") return radioBarra();
   renderRadio();
 });
 
