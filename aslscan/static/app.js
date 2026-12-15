@@ -467,6 +467,7 @@ function showSet(k) {
   if (k === "celulares") loadMoviles();
   if (k === "telegram") loadBotSt();
   if (k === "tonos") loadTonos();
+  if (k === "nodo") loadDuplex();
   if (k === "radio") { S.radioHecho = null; loadRadio(); }
   if (k === "voz") { loadVoz(); loadPron(); }
   if (k === "clima") loadClima();
@@ -2256,6 +2257,63 @@ $("#btnCloseOthers").onclick = async () => {
 };
 
 
+/* ── Ajustes → Nodo: tipo de nodo (duplex de rpt.conf) ─────────────────────────
+   Decide si hay tono de cortesía y cola y si el nodo repite lo que recibe. Va en rpt.conf (sección del nodo),
+   con su propio botón: «Guardar ajustes» no lo toca. Se aplica al reiniciar Asterisk (ofrecerAplicar). */
+const DUPLEX_TXT = [
+  ["Sin tono ni cola", "No courtesy tone or hang time", "Para un controlador de repetidor externo. Sin tonos de cortesía ni cola.", "For an external repeater controller. No courtesy tones or hang time."],
+  ["Simplex o radio de enlace", "Simplex or link radio", "Con tono de cortesía y cola; no repite el audio. Para un nodo simplex o un radio que entra a un repetidor externo.", "Courtesy tone and hang time; doesn't repeat audio. For a simplex node or a radio that goes into an external repeater."],
+  ["Repetidor", "Repeater", "Repite el audio, con tono de cortesía y cola. Solo si el nodo ES el repetidor.", "Repeats audio, with courtesy tone and hang time. Only if the node IS the repeater."],
+  ["Dúplex sin repetir", "Duplex without repeating", "Dúplex con tono de cortesía y cola, pero no repite el audio.", "Full duplex with courtesy tone and hang time, but doesn't repeat audio."],
+  ["Repetidor sin autopatch", "Repeater without autopatch", "Como repetidor, pero repite el audio solo cuando el autopatch está apagado.", "Like a repeater, but repeats audio only when the autopatch is down."]];
+const duplexTxt = (v) => (DUPLEX_TXT[v] ? LG(DUPLEX_TXT[v][0], DUPLEX_TXT[v][1]) : "");
+async function loadDuplex() {
+  const box = $("#duplexBox");
+  if (!box) return;
+  let st = null;
+  if (isAdmin()) { try { st = await api("api/tonos"); } catch {} }
+  const r = st && st.disponible && (st.interruptores || {}).duplex;
+  if (!r) { box.classList.add("hidden"); box.innerHTML = ""; return; }
+  S.dupSt = st; S.dupEd = r.valor != null ? r.valor : r.fabrica;
+  box.classList.remove("hidden");
+  renderDuplex();
+}
+function renderDuplex() {
+  const box = $("#duplexBox"), st = S.dupSt, r = st.interruptores.duplex, v = S.dupEd;
+  const actual = r.valor != null ? r.valor : r.fabrica, cambiado = v !== actual;
+  const orig = cambiado ? LG(`cambiado: se escribe en [${esc(st.nodo)}] al guardar`, `changed: written to [${esc(st.nodo)}] on save`)
+    : r.de && r.propio ? LG(`escrito en [${esc(r.de)}]`, `set in [${esc(r.de)}]`)
+    : r.de ? LG(`de la plantilla [${esc(r.de)}]`, `from template [${esc(r.de)}]`)
+    : LG(`no está escrito · de fábrica: ${esc(r.fabrica)}`, `not set · default: ${esc(r.fabrica)}`);
+  box.innerHTML = `<div class="bk-card"><h4>${LG("Tipo de nodo", "Node type")} <small class="muted">rpt.conf</small></h4>
+    <div class="ct-param${cambiado ? " ct-cambiado" : ""}">
+      <div class="ct-p-head"><b>${LG("Cómo trabaja el radio del nodo", "How the node's radio works")}</b><span class="ct-p-val"><code translate="no">duplex = ${r.texto === "" || r.texto == null ? "—" : esc(r.texto)}</code><small class="muted">${orig}</small></span></div>
+      <p class="ct-p-desc">${LG("Decide si el nodo da tono de cortesía y cola, y si repite lo que recibe. Si el nodo es un radio que entra a un repetidor externo, usa 1; si el nodo ES el repetidor, 2.", "Decides whether the node gives a courtesy tone and hang time, and whether it repeats what it receives. If the node is a radio that goes into an external repeater, use 1; if the node IS the repeater, 2.")}</p>
+      <p class="ct-p-vals muted">${esc(DUPLEX_TXT[v] ? LG(DUPLEX_TXT[v][2], DUPLEX_TXT[v][3]) : "")}</p>
+      <div class="ct-p-ctl"><select id="duplexSel">${DUPLEX_TXT.map((_, i) => `<option value="${i}" ${i === v ? "selected" : ""}>${i} · ${esc(duplexTxt(i))}</option>`).join("")}</select>
+        <button type="button" class="btn sm primary" id="btnDuplexGuardar" ${cambiado ? "" : "disabled"}>${LG("Guardar en rpt.conf", "Save to rpt.conf")}</button></div>
+    </div>
+    <p class="muted ct-ayuda">${LG("Cambiarlo afecta todo el audio del radio. Se guarda aparte de «Guardar ajustes», con copia de rpt.conf, y se aplica al reiniciar Asterisk.", "Changing it affects all of the radio's audio. It's saved apart from «Save settings», with a copy of rpt.conf, and applies when Asterisk restarts.")}</p></div>`;
+}
+document.addEventListener("change", (e) => {
+  if (e.target.id !== "duplexSel") return;
+  S.dupEd = +e.target.value;
+  renderDuplex();
+});
+document.addEventListener("click", async (e) => {
+  const ir = e.target.closest && e.target.closest("[data-irset]");
+  if (ir) { e.preventDefault(); return showSet(ir.dataset.irset); }
+  if (!e.target.closest || !e.target.closest("#btnDuplexGuardar")) return;
+  const r = S.dupSt.interruptores.duplex, antes = r.valor != null ? r.valor : r.fabrica, v = S.dupEd;
+  if (!(await confirmBox(LG(`¿Cambiar el tipo de nodo de ${antes} (${duplexTxt(antes)}) a ${v} (${duplexTxt(v)})? Cambia todo el audio del radio: si no estás seguro, cancela.`,
+    `Change the node type from ${antes} (${duplexTxt(antes)}) to ${v} (${duplexTxt(v)})? It changes all of the radio's audio: if you're not sure, cancel.`), LG("Cambiar", "Change")))) return;
+  try {
+    await api("api/tonos", { method: "PUT", json: { tonos: {}, uso: {}, borrar: [], tiempos: {}, interruptores: { duplex: v } } });
+  } catch (err) { return toast(err.message, true); }
+  toast(LG("Guardado en rpt.conf", "Saved to rpt.conf"));
+  await loadDuplex();
+  ofrecerAplicar(LG("El tipo de nodo", "The node type"));
+});
 /* ── Tonos de cortesía (rpt.conf) ────────────────────────────────────────── */
 const USOS_CT = [["unlinkedct", "Sin enlaces", "Al soltar el PTT en el radio cuando el nodo no está conectado a ningún otro"],
   ["linkunkeyct", "Al soltar alguien que llega por un enlace", "Cuando termina de hablar alguien desde otro nodo"],
@@ -2409,6 +2467,7 @@ function renderTonos() {
   const rango = (k, u) => IN[k] ? LG(`En ${u}, de ${IN[k].min} a ${IN[k].max}.`, `In ${u}, from ${IN[k].min} to ${IN[k].max}.`) : "";
   const ctApagado = inVal("nounkeyct") === 1;
   const tarjetaInter = `<div class="bk-card"><h4>${LG("Encender / apagar", "On / off")}</h4>
+    ${IN.duplex ? `<p class="${inVal("duplex") === 0 ? "radio-aviso" : "muted ct-ayuda"}">${inVal("duplex") === 0 ? "⚠ " + LG("Con el tipo de nodo 0 no hay tonos de cortesía ni cola.", "With node type 0 there are no courtesy tones or hang time.") + " " : ""}${LG("Tipo de nodo", "Node type")}: <code translate="no">duplex = ${esc(inVal("duplex"))}</code> · ${esc(duplexTxt(inVal("duplex")))} — <a href="#" data-irset="nodo">${LG("se cambia en Ajustes → Nodo", "change it in Settings → Node")}</a></p>` : ""}
     ${inFila("nounkeyct", LG("Tono de cortesía", "Courtesy tone"),
       LG("El pitido que da el nodo cuando sueltas el PTT. Apagado, no suena ninguno (ni el de «Sin enlaces» ni los de enlazado) y tampoco hay pausa.", "The beep the node gives when you release the PTT. Off: none plays (neither «Not linked» nor the linked ones) and there's no pause either."),
       LG("0 = encendido · 1 = apagado", "0 = on · 1 = off"),

@@ -48,11 +48,12 @@ TIEMPOS = {"unkeywait": ("espera", 50, 5000), "hangtime": ("nodo", 0, 10000)}   
 #   holdofftelem  1 = esperar a que no haya nadie hablando para dar la telemetría
 #   telemnomdb / telemduckdb  volumen de la telemetría y cuánto baja mientras alguien habla (dB)
 INTERRUPTORES = {"nounkeyct": ("sino", 0, 1), "telemdefault": ("num", 0, 2), "holdofftelem": ("sino", 0, 1),
-                 "telemnomdb": ("num", -30, 10), "telemduckdb": ("num", -60, 0)}
+                 "telemnomdb": ("num", -30, 10), "telemduckdb": ("num", -60, 0),
+                 "duplex": ("num", 0, 4)}    # tipo de nodo: se edita en Ajustes → Nodo
 # Lo que usa app_rpt cuando la clave no está escrita en ninguna sección (app_rpt.c de ASL2 / HamVOIP;
 # rpt_config.c y app_rpt.h de ASL3 cambian el volumen de la telemetría).
 FABRICA = {"nounkeyct": 0, "telemdefault": 1, "holdofftelem": 0, "telemnomdb": 0, "telemduckdb": -9,
-           "unkeywait": 1000, "hangtime": 5000}
+           "unkeywait": 1000, "hangtime": 5000, "duplex": 2}
 FABRICA_ASL3 = dict(FABRICA, telemnomdb=-3, telemduckdb=-15)
 _sabor = []
 
