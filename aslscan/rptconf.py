@@ -40,6 +40,8 @@ RPT_CONF = "/etc/asterisk/rpt.conf"
 GUARDAR = 10
 USOS = ("unlinkedct", "linkunkeyct", "remotect")
 ENLACE = ("remotetx", "remotemon")      # tonos directos (no ctN) de la sección de telemetría
+# Lo que suena si remotetx / remotemon no están en ninguna sección (tele_defs de app_rpt, igual en ASL2/HamVOIP y ASL3)
+ENLACE_FABRICA = {"remotetx": "|t(2000,0,75,2048)(0,0,75,0)(1600,0,75,2048)", "remotemon": "|t(1600,0,75,2048)"}
 # (clave, dónde va, mínimo, máximo) — ms
 TIEMPOS = {"unkeywait": ("espera", 50, 5000), "hangtime": ("nodo", 0, 10000)}   # app_rpt no acepta unkeywait < 50
 # Encender / apagar, en la sección del nodo: (tipo, mínimo, máximo)
@@ -225,6 +227,11 @@ def estado(cfg):
                 tonos[k] = {"nombre": k, "valor": v, "segmentos": segmentos(v), "propio": s == tel, "de": s,
                             "nota": notas.get(s, {}).get(k, "") or (tonos.get(k) or {}).get("nota", ""),
                             "enlace": k in ENLACE}
+    for k in ENLACE:
+        if k not in tonos:       # no está escrito: app_rpt da su tono de fábrica, la página lo tiene que decir
+            v = ENLACE_FABRICA[k]
+            tonos[k] = {"nombre": k, "valor": v, "segmentos": segmentos(v), "propio": False, "de": "", "nota": "",
+                        "enlace": True, "fabrica": True}
     lista = sorted(tonos.values(), key=lambda t: (0, ENLACE.index(t["nombre"])) if t["enlace"]
                    else (1, int(CT_RX.match(t["nombre"]).group(1))))
     uso = {}
@@ -354,6 +361,10 @@ def guardar(cfg, tonos, uso, borrar=None, tiempos=None, interruptores=None, nota
         nombre = str(nombre).lower()
         if nombre not in ENLACE and (not CT_RX.match(nombre) or not 1 <= int(nombre[2:]) <= 99):
             raise ValueError("Nombre de tono inválido: {} (usa ct1 a ct99)".format(nombre))
+        if nombre in ENLACE and not segs:
+            # «ninguno»: la línea vacía. Sin la línea app_rpt usaría su tono de fábrica (o el de la plantilla).
+            nuevos[nombre] = ""
+            continue
         nuevos[nombre] = tono_texto(validar_segmentos(segs))
     quitar = [str(b).lower() for b in (borrar or [])]
     if any(q in ENLACE for q in quitar):

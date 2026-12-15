@@ -2393,8 +2393,10 @@ async function loadTonos() {
   const igual = (a, b) => !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
   for (const k of Object.keys(ENLACE_CT)) {
     if (S.tonosEd.tonos[k] === undefined) continue;
-    const ct = Object.keys(S.tonosEd.tonos).filter((n) => !ENLACE_CT[n]).sort((a, b) => ctNum(a) - ctNum(b))
+    const vacio = !(((st.tonos || []).find((x) => x.nombre === k) || {}).valor || "").trim();
+    const ct = vacio ? "-" : Object.keys(S.tonosEd.tonos).filter((n) => !ENLACE_CT[n]).sort((a, b) => ctNum(a) - ctNum(b))
       .find((n) => igual(S.tonosEd.tonos[n], S.tonosEd.tonos[k]));
+    if (vacio) S.tonosEd.tonos[k] = [];
     S.tonosEd.enlace[k] = ct || "";
     S.tonosEnlace0[k] = ct || "";
   }
@@ -2498,11 +2500,12 @@ function renderTonos() {
       ${enlaceN.map((k) => {
         const sel = ed.enlace[k] || "", orig = ((st.tonos || []).find((x) => x.nombre === k) || {});
         const cambiado = S.tonosSucio.has(k), ct0 = (S.tonosEnlace0 || {})[k];
-        return param(k, esc(ctLG(ENLACE_CT[k][0])), esc(ctLG(ENLACE_CT[k][1])), "", ct0 || (orig.segmentos ? LG("propio", "own") : LG("archivo de sonido", "sound file")),
-          origen({ de: orig.de, propio: orig.propio, seccion: st.seccion_telemetria }, cambiado, sinTono), cambiado,
-          `<select data-ctenlace="${k}" translate="no">${sel ? "" : `<option value="" selected>${LG("Propio", "Own")}</option>`}${nombres.filter((n) => ed.tonos[n]).map((n) =>
+        const propio0 = ct0 === "", archivo = propio0 && !orig.segmentos, fab = !!orig.fabrica;
+        return param(k, esc(ctLG(ENLACE_CT[k][0])), esc(ctLG(ENLACE_CT[k][1])), "", ct0 === "-" || (fab && !ct0) ? "" : ct0 || (archivo ? LG("archivo de sonido", "sound file") : LG("propio", "own")),
+          origen({ de: orig.de, propio: orig.propio, seccion: st.seccion_telemetria }, cambiado, fab ? ctResumen(orig.segmentos) : sinTono), cambiado,
+          `<select data-ctenlace="${k}" translate="no"><option value="-" ${sel === "-" ? "selected" : ""}>${LG("— ninguno —", "— none —")}</option>${propio0 ? `<option value="" ${sel === "" ? "selected" : ""}>${archivo ? LG("Propio · archivo de sonido", "Own · sound file") : fab ? LG("De fábrica (app_rpt) · abajo, en Tonos disponibles", "Default (app_rpt) · below, in Available tones") : LG("Propio · abajo, en Tonos disponibles", "Own · below, in Available tones")}</option>` : ""}${nombres.filter((n) => ed.tonos[n]).map((n) =>
             `<option value="${esc(n)}" ${n === sel ? "selected" : ""}>${esc(n)}${esc(ctNombre(n))}</option>`).join("")}</select>
-          <button type="button" class="btn sm" data-ctplay="${k}" ${ed.tonos[k] ? "" : "disabled"} title="${LG("Escuchar", "Listen")}">▶</button>`);
+          <button type="button" class="btn sm" data-ctplay="${k}" ${ed.tonos[k] && ed.tonos[k].length ? "" : "disabled"} title="${LG("Escuchar", "Listen")}">▶</button>`);
       }).join("")}
       ${USOS_CT.map(([k, l, h]) => {
         const u = (st.uso || {})[k] || {}, cambiado = ed.uso[k] !== (u.valor || "");
@@ -2513,7 +2516,7 @@ function renderTonos() {
     </div>`;
   box.innerHTML = aviso + tarjetaInter + tarjetaTiempos + tarjetaUso + `
     <h4 class="bk-sub">${LG("Tonos disponibles", "Available tones")}</h4>
-    <div class="ct-lista">${nombres.map(tarjeta).join("")}</div>
+    <div class="ct-lista">${enlaceN.filter((k) => ed.enlace[k] === "" && ed.tonos[k]).map(tarjeta).join("")}${nombres.map(tarjeta).join("")}</div>
     <p class="muted ct-ayuda">${LG("Frecuencia 0 = silencio. Con dos frecuencias suenan juntas (como DTMF). Volumen normal: 2048.", "Frequency 0 = silence. With two frequencies they sound together (like DTMF). Normal volume: 2048.")}</p>
     <div class="row gap wrap"><button type="button" class="btn" id="btnCtNuevo">＋ ${LG("Nuevo tono", "New tone")}</button>
       <button type="button" class="btn primary" id="btnCtGuardar" ${sucio ? "" : "disabled"}>${LG("Guardar en rpt.conf", "Save to rpt.conf")}</button>
@@ -2599,7 +2602,13 @@ document.addEventListener("change", (e) => {
   }
   if (t.dataset.ctenlace) {
     const k = t.dataset.ctenlace;
-    if (!t.value || !ed.tonos[t.value]) return;
+    const orig = (S.tonosSt.tonos || []).find((x) => x.nombre === k) || {};
+    if (t.value === "-") { ed.enlace[k] = "-"; ed.tonos[k] = []; S.tonosSucio.add(k); return renderTonos(); }
+    if (!t.value) {     // regresar al tono propio que tenía
+      ed.enlace[k] = ""; ed.tonos[k] = orig.segmentos ? orig.segmentos.map((x) => x.slice()) : null; S.tonosSucio.delete(k);
+      return renderTonos();
+    }
+    if (!ed.tonos[t.value]) return;
     ed.enlace[k] = t.value;
     ed.tonos[k] = ed.tonos[t.value].map((x) => x.slice());
     S.tonosSucio.add(k); return renderTonos();
