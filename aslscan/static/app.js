@@ -2331,12 +2331,14 @@ async function loadTonos() {
   S.ctAbierto = S.ctAbierto || new Set();
   S.ctNotas = {};
   S.tonosEd.enlace = {};
+  S.tonosEnlace0 = {};
   const igual = (a, b) => !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
   for (const k of Object.keys(ENLACE_CT)) {
     if (S.tonosEd.tonos[k] === undefined) continue;
     const ct = Object.keys(S.tonosEd.tonos).filter((n) => !ENLACE_CT[n]).sort((a, b) => ctNum(a) - ctNum(b))
       .find((n) => igual(S.tonosEd.tonos[n], S.tonosEd.tonos[k]));
     S.tonosEd.enlace[k] = ct || "";
+    S.tonosEnlace0[k] = ct || "";
   }
   renderTonos();
   if (st.aplicando && st.aplicando.estado === "aplicando") setTimeout(() => { if (S.setSec === "tonos") loadTonos(); }, 3000);
@@ -2360,7 +2362,7 @@ function renderTonos() {
   else if (ap.estado === "ok" || ap.estado === "error") aviso = `<div class="upd-box${ap.estado === "error" ? " new" : ""}"><b>${ap.estado === "ok" ? "✅" : "❌"} ${esc(ap.mensaje)}</b></div>`;
   const ctNombre = (n) => { const o = ((st.tonos || []).find((x) => x.nombre === n) || {}).nota || ""; const v = n in (S.ctNotas || {}) ? S.ctNotas[n] : o; return v ? ` · ${v}` : ""; };
   const opts = (sel) => `<option value="">${LG("— ninguno —", "— none —")}</option>` + nombres.map((n) =>
-    `<option value="${esc(n)}" ${n === sel ? "selected" : ""}>${esc(n)}${esc(ctNombre(n))} · ${esc(ctResumen(ed.tonos[n]))}</option>`).join("");
+    `<option value="${esc(n)}" ${n === sel ? "selected" : ""}>${esc(n)}${esc(ctNombre(n))}</option>`).join("");
   const usado = (n) => enlaceN.filter((k) => ed.enlace[k] === n).map((k) => ctLG(ENLACE_CT[k][0]))
     .concat(USOS_CT.filter(([k]) => ed.uso[k] === n).map(([, l]) => ctLG(l)));
   const propio = (n) => { const t = (st.tonos || []).find((x) => x.nombre === n); return !t || t.propio; };
@@ -2396,7 +2398,7 @@ function renderTonos() {
     return fab == null || fab === "" ? LG("no está escrito", "not set") : LG(`no está escrito · de fábrica: ${esc(fab)}`, `not set · default: ${esc(fab)}`);
   };
   const param = (k, titulo, desc, valores, enArchivo, orig, cambiado, ctl) => `<div class="ct-param${cambiado ? " ct-cambiado" : ""}">
-      <div class="ct-p-head"><b>${titulo}</b><span class="ct-p-val"><code translate="no">${esc(k)} = ${enArchivo === "" || enArchivo == null ? "—" : esc(enArchivo)}</code><small class="muted">${orig}</small></span></div>
+      <div class="ct-p-head"><b>${titulo}</b><span class="ct-p-val"><code translate="no"${ENLACE_CT[k] && (((st.tonos || []).find((x) => x.nombre === k) || {}).valor) ? ` title="${esc(k)} = ${esc(((st.tonos || []).find((x) => x.nombre === k) || {}).valor)}"` : ""}>${esc(k)} = ${enArchivo === "" || enArchivo == null ? "—" : esc(enArchivo)}</code><small class="muted">${orig}</small></span></div>
       <p class="ct-p-desc">${desc}</p>${valores ? `<p class="ct-p-vals muted">${valores}</p>` : ""}
       <div class="ct-p-ctl">${ctl}</div></div>`;
   const inVal = (k) => (ei[k] != null ? ei[k] : (IN[k] || {}).fabrica);          // lo que vale (lo de fábrica si no está escrito)
@@ -2436,12 +2438,11 @@ function renderTonos() {
   const tarjetaUso = `<div class="bk-card"><h4>${LG("Qué tono se usa en cada caso", "Which tone is used in each case")}</h4>
       ${enlaceN.map((k) => {
         const sel = ed.enlace[k] || "", orig = ((st.tonos || []).find((x) => x.nombre === k) || {});
-        const propioTxt = orig.segmentos ? ctResumen(orig.segmentos) : LG("archivo de sonido", "sound file");
-        const cambiado = S.tonosSucio.has(k);
-        return param(k, esc(ctLG(ENLACE_CT[k][0])), esc(ctLG(ENLACE_CT[k][1])), "", orig.valor,
+        const cambiado = S.tonosSucio.has(k), ct0 = (S.tonosEnlace0 || {})[k];
+        return param(k, esc(ctLG(ENLACE_CT[k][0])), esc(ctLG(ENLACE_CT[k][1])), "", ct0 || (orig.segmentos ? LG("propio", "own") : LG("archivo de sonido", "sound file")),
           origen({ de: orig.de, propio: orig.propio, seccion: st.seccion_telemetria }, cambiado, sinTono), cambiado,
-          `<select data-ctenlace="${k}" translate="no">${sel ? "" : `<option value="" selected>${LG("Propio", "Own")} · ${esc(propioTxt)}</option>`}${nombres.filter((n) => ed.tonos[n]).map((n) =>
-            `<option value="${esc(n)}" ${n === sel ? "selected" : ""}>${esc(n)}${esc(ctNombre(n))} · ${esc(ctResumen(ed.tonos[n]))}</option>`).join("")}</select>
+          `<select data-ctenlace="${k}" translate="no">${sel ? "" : `<option value="" selected>${LG("Propio", "Own")}</option>`}${nombres.filter((n) => ed.tonos[n]).map((n) =>
+            `<option value="${esc(n)}" ${n === sel ? "selected" : ""}>${esc(n)}${esc(ctNombre(n))}</option>`).join("")}</select>
           <button type="button" class="btn sm" data-ctplay="${k}" ${ed.tonos[k] ? "" : "disabled"} title="${LG("Escuchar", "Listen")}">▶</button>`);
       }).join("")}
       ${USOS_CT.map(([k, l, h]) => {
