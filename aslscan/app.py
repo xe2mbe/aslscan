@@ -771,6 +771,55 @@ def _dtmf_sync():
         raise ValueError("Se guardó, pero no pude escribir el código DTMF en rpt.conf: {}".format(e))
 
 
+# ── Pausas (pausas.py): horarios en que el nodo se queda callado ─────────────
+@app.route("/api/pausas", rol="lectura")
+def pausas_lista(req):
+    from . import pausas
+    return jsonr(pausas.resumen())
+
+
+@app.route("/api/pausas", ("POST",), rol="admin")
+def pausas_nueva(req):
+    from . import pausas
+    pausas.guardar(req.json(), None, req.user["usuario"])
+    return ok(**pausas.resumen())
+
+
+@app.route("/api/pausas/<int:pid>", ("PUT",), rol="admin")
+def pausas_editar(req, pid):
+    from . import pausas
+    pausas.guardar(req.json(), pid, req.user["usuario"])
+    return ok(**pausas.resumen())
+
+
+@app.route("/api/pausas/<int:pid>", ("DELETE",), rol="admin")
+def pausas_borrar(req, pid):
+    from . import pausas
+    pausas.borrar(pid, req.user["usuario"])
+    return ok(**pausas.resumen())
+
+
+@app.route("/api/pausas/<int:pid>/activo", ("POST",), rol="admin")
+def pausas_activo(req, pid):
+    from . import pausas
+    pausas.activar(pid, bool(req.json().get("on")), req.user["usuario"])
+    return ok(**pausas.resumen())
+
+
+@app.route("/api/pausas/terminar", ("POST",), rol="admin")
+def pausas_terminar(req):
+    from . import pausas
+    pausas.terminar(req.user["usuario"])
+    return ok(**pausas.resumen())
+
+
+@app.route("/api/pausas/tonos", ("POST",), rol="admin")
+def pausas_tonos(req):
+    from . import pausas
+    pausas.regresar_tonos_ya(req.user["usuario"])
+    return ok(**pausas.resumen())
+
+
 @app.route("/api/anuncios")
 def anuncios_lista(req):
     return jsonr(anuncios.resumen())

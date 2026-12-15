@@ -783,6 +783,13 @@ class Emisor:
             log.info("Anuncio «%s» saltado: el canal no se liberó en %d min", a["nombre"], ESPERA_MAX // 60)
             _anotar(a, "saltado", "El canal estuvo ocupado {} min".format(ESPERA_MAX // 60))
             return
+        if motivo == "programado":
+            from . import pausas
+            pz = pausas.activa("anuncios")
+            if pz:
+                log.info("Anuncio «%s» saltado: empezó la pausa «%s»", a["nombre"], pz["nombre"])
+                _anotar(a, "saltado", "En pausa: «{}»".format(pz["nombre"]))
+                return
         if a["tipo"] == "url":
             return self._url(a, cfg, node, destino, motivo)
         wav, temporal, aviso = ruta(a), None, ""
@@ -956,6 +963,12 @@ def tick(now=None):
         if not destino:
             continue
         db.execute("UPDATE anuncios SET ultima_clave=? WHERE id=?", (clave, a["id"]))
+        from . import pausas
+        pz = pausas.activa("anuncios", t)
+        if pz:
+            log.info("Anuncio «%s» saltado: en pausa «%s»", a["nombre"], pz["nombre"])
+            _anotar(a, "saltado", "En pausa: «{}»".format(pz["nombre"]))
+            continue
         emisor.start()
         emisor.encolar(a["id"], "programado", destino)
         log.info("Toca el anuncio «%s» (%s)", a["nombre"], clave)

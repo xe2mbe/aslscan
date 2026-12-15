@@ -361,7 +361,14 @@ def texto_sismos_recientes(cfg, horas_atras=24, maximo=3):
 
 # ── Revisión periódica ───────────────────────────────────────────────────────
 def _encolar(st, tipo, nombre, texto, destino, now):
-    from . import anuncios
+    from . import anuncios, pausas
+    pz = pausas.activa("sismos" if tipo == "sismo" else "alertas")
+    if pz:
+        st["historial"].insert(0, {"cuando": now.strftime("%Y-%m-%d %H:%M"), "tipo": tipo, "nombre": nombre,
+                                   "texto": texto, "pausa": pz["nombre"]})
+        del st["historial"][HISTORIAL:]
+        log.info("Alerta «%s» no salió: en pausa «%s»", nombre, pz["nombre"])
+        return
     anuncios.emisor.start()
     anuncios.emisor.encolar_alerta(texto, "⚠ " + nombre, destino)
     st["historial"].insert(0, {"cuando": now.strftime("%Y-%m-%d %H:%M"), "tipo": tipo, "nombre": nombre, "texto": texto})

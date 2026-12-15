@@ -7,7 +7,7 @@ import logging
 import os
 import time
 
-from . import alertas, anuncios, autobackup, dtmf, paths
+from . import alertas, anuncios, autobackup, dtmf, paths, pausas
 
 log = logging.getLogger("aslscan.tareas")
 
@@ -48,6 +48,10 @@ def loop():
             alertas.tick()
         except Exception:
             log.exception("Error al revisar las alertas")
+        try:
+            pausas.tick()
+        except Exception:
+            log.exception("Error al revisar las pausas")
         if time.time() - ultimo_tmp > 3600:
             ultimo_tmp = time.time()
             _limpiar_tmp()

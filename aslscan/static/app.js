@@ -2908,7 +2908,7 @@ const AN_PLANTILLAS = [
     modo: "cada", cada_min: 60, desde_h: "07:47", hasta_h: "21:47" },
 ];
 const anDetalle = (t) => LG(t, String(t || "").replace(/^manual · /, "manual · ").replace(/^alerta · /, "alert · ").replace(/^DTMF · /, "DTMF · ").replace("solo este nodo", "this node only").replace("nodo y enlaces", "node and links")
-  .replace(/^El canal estuvo ocupado (\d+) min$/, "The channel was busy for $1 min")
+  .replace(/^El canal estuvo ocupado (\d+) min$/, "The channel was busy for $1 min").replace(/^En pausa: /, "Paused: ")
   .replace(/^Los anuncios solo salen en nodos AllStar.*$/, "Announcements only go out on AllStar nodes with a node number (Settings → Node)")
   .replace(/^Falta el audio del anuncio.*$/, "The announcement's audio is missing; edit it and save it again"));
 const puedeAnunciar = () => S.me && (S.me.rol === "admin" || S.me.rol === "operador");
@@ -2957,6 +2957,7 @@ function anCuandoTxt(a) {
   return t;
 }
 function renderAnuncios() {
+  pzCargar();
   const d = S.an, lst = d.anuncios, puede = puedeAnunciar(), act = (d.emisor || {}).actual;
   $("#btnNewAnuncio").classList.toggle("hidden", !puede || !d.asl || S.progSub !== "anuncios");
   $("#anCnt").textContent = lst.length || "";
@@ -3794,7 +3795,7 @@ function renderAlertas() {
     <p class="meta muted">USGS · ${LG("Revisado", "Checked")} ${alHace(sm.revisado)}</p></div></div>`;
   // Historial
   const hi = d.historial || [];
-  h += `<details class="an-logwrap" ${hi.length ? "" : "hidden"}><summary>${LG("Alertas enviadas", "Alerts sent")} (${hi.length})</summary><div>${hi.map((x) => `<div class="an-log-row ok"><span class="when">${anFecha(x.cuando)}</span><b translate="no">${esc(x.nombre)}</b><small class="muted" translate="no">${esc(x.texto)}</small></div>`).join("")}</div></details>
+  h += `<details class="an-logwrap" ${hi.length ? "" : "hidden"}><summary>${LG("Alertas enviadas", "Alerts sent")} (${hi.length})</summary><div>${hi.map((x) => `<div class="an-log-row ${x.pausa ? "" : "ok"}"><span class="when">${anFecha(x.cuando)}</span><b translate="no">${esc(x.nombre)}</b>${x.pausa ? ` <span class="chip">⏸ ${LG("no salió: en pausa", "not sent: paused")} «${esc(x.pausa)}»</span>` : ""}<small class="muted" translate="no">${esc(x.texto)}</small></div>`).join("")}</div></details>
     <p class="muted al-nota">ⓘ ${LG("Si una alerta sale, queda también en la bitácora de anuncios (✓ salió, ⚠ canal ocupado, ✗ error).", "When an alert goes out it is also in the announcement log (✓ went out, ⚠ channel busy, ✗ error).")}</p>`;
   const abierto = $("#alView details") && $("#alView details").open;
   $("#alView").innerHTML = h;
@@ -4375,4 +4376,128 @@ function hzFormatos(k) {
     <label class="check"><input type="radio" name="hzf_${k}" value="palabras" checked> ${LG("9 de la noche", "9 de la noche (words)")}</label>
     <label class="check"><input type="radio" name="hzf_${k}" value="24h"> 21:00</label>
     <label class="check"><input type="radio" name="hzf_${k}" value="12h"> 9 pm</label></div>`;
+}
+
+/* ── Programación → Anuncios → Pausas (pausas.py) ────────────────────────────
+   Horarios en que el nodo se queda callado: anuncios programados, alertas / avisos y, si se pide, los tonos de
+   cortesía (rpt.conf + reinicio de Asterisk, que hace el programa con el canal libre). */
+const PZ_DIAS = () => [LG("Lu", "Mo"), LG("Ma", "Tu"), LG("Mi", "We"), LG("Ju", "Th"), LG("Vi", "Fr"), LG("Sá", "Sa"), LG("Do", "Su")];
+const pzQue = (k, larga) => {
+  const aslscan = S.pz && S.pz.categorias.includes("sismos");
+  return {
+    anuncios: larga ? LG("Anuncios programados (enviar uno a mano sí sale)", "Scheduled announcements (sending one by hand still works)") : LG("anuncios", "announcements"),
+    alertas: aslscan ? (larga ? LG("Alertas de clima y pronóstico", "Weather and forecast alerts") : LG("clima", "weather"))
+      : (larga ? LG("Avisos de la fuente de avisos (salen al terminar la pausa, si no han vencido)", "Alerts from the alerts feed (they go out after the pause, if not expired)") : LG("avisos", "alerts")),
+    sismos: larga ? LG("Alertas de sismos", "Earthquake alerts") : LG("sismos", "earthquakes"),
+    tonos: larga ? LG("Tonos de cortesía (todos, también el de los enlaces)", "Courtesy tones (all of them, link tone included)") : LG("tonos", "tones"),
+  }[k] || k;
+};
+const pzCuando = (p) => {
+  const dias = p.modo === "fecha" ? anFecha(p.fecha) : anDiasTxt(p.dias);
+  return `${dias} · ${p.desde}–${p.hasta}${p.hasta < p.desde ? LG(" (del día siguiente)", " (next day)") : ""}${p.zona ? ` · ${LG("hora de", "time in")} <span translate="no">${esc(p.zona.split("/").pop().replace(/_/g, " "))}</span>` : ""}`;
+};
+let pzUlt = 0;
+async function pzCargar(forzar) {
+  if (!$("#pzBox")) return;
+  if (!forzar && Date.now() - pzUlt < 5000) return pzRender();
+  pzUlt = Date.now();
+  try { S.pz = await api("api/pausas"); } catch (e) { $("#pzBox").innerHTML = ""; return; }
+  pzRender();
+}
+function pzRender() {
+  const d = S.pz, box = $("#pzBox");
+  if (!d || !box) return;
+  const adm = isAdmin(), cor = d.pausas.filter((p) => p.corriendo), t = d.tonos;
+  let h = "";
+  if (cor.length) {
+    const que = [...new Set(cor.flatMap((p) => d.categorias.filter((k) => p[k])))].map((k) => pzQue(k)).join(", ");
+    const fin = cor.map((p) => p.fin).sort().pop();
+    h += `<div class="note pz-activa"><div><b>⏸ ${LG("En pausa", "Paused")}: ${cor.map((p) => `«<span translate="no">${esc(p.nombre)}</span>»`).join(", ")}</b> · ${LG("hasta", "until")} ${fin.slice(0, 10) === new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10) ? LG("las ", "") + fin.slice(11) : anFecha(fin)}
+      <small class="muted">${LG("Callando", "Silencing")}: ${esc(que)}</small></div>
+      ${adm ? `<button type="button" class="btn sm" id="pzTerminar">▶ ${LG("Terminar ahora", "End now")}</button>` : ""}</div>`;
+  }
+  if (t && (t.pausa || t.espera)) {
+    const tonosCor = cor.some((p) => p.tonos);
+    const txt = t.espera ? esc(t.espera) : t.ya_estaban ? LG("Los tonos ya estaban silenciados; al terminar se quedan así.", "The tones were already silenced; they'll stay that way when it ends.")
+      : LG("Tonos de cortesía silenciados por la pausa", "Courtesy tones silenced by the pause") + (t.nombre ? ` «<span translate="no">${esc(t.nombre)}</span>»` : "");
+    h += `<div class="note ${t.espera ? "warn" : ""} pz-activa"><div>🔇 ${txt}</div>
+      ${adm && t.pausa && !tonosCor && t.espera ? `<button type="button" class="btn sm" id="pzTonosYa" title="${LG("Reinicia Asterisk aunque haya enlaces conectados (se cortan)", "Restarts Asterisk even with links connected (they drop)")}">🔔 ${LG("Regresar ahora", "Bring back now")}</button>` : ""}</div>`;
+  }
+  const filas = d.pausas.map((p) => `<div class="pz-fila ${p.activo === false ? "pz-off" : ""}">
+      <div class="pz-info"><b translate="no">${esc(p.nombre)}</b>${p.corriendo ? ` <span class="chip warn">⏸ ${LG("ahora", "now")}</span>` : p.terminada ? ` <span class="chip">${LG("terminada antes", "ended early")}</span>` : ""}
+        <small class="muted">${pzCuando(p)}</small>
+        <small>${d.categorias.filter((k) => p[k]).map((k) => `<span class="chip">${esc(pzQue(k))}</span>`).join(" ")}
+        ${p.activo === false ? `<span class="muted">${LG("apagada", "off")}</span>` : p.proxima && !p.corriendo ? `<span class="muted">${LG("próxima", "next")}: ${anFecha(p.proxima)}</span>` : ""}</small></div>
+      ${adm ? `<div class="row gap pz-acc"><label class="pz-sw" title="${LG("Encendida / apagada", "On / off")}"><input type="checkbox" data-pzon="${p.id}" ${p.activo === false ? "" : "checked"}> ${LG("Activa", "On")}</label>
+        <button type="button" class="btn sm" data-pzedit="${p.id}">✎</button><button type="button" class="btn sm danger-soft" data-pzdel="${p.id}" title="${LG("Borrar", "Delete")}">🗑</button></div>` : ""}</div>`).join("");
+  const abierto = S.pzAbierto != null ? S.pzAbierto : cor.length > 0;
+  h += `<details class="pz-wrap" ${abierto ? "open" : ""}><summary>⏸ ${LG("Pausas", "Pauses")} ${d.pausas.length ? `(${d.pausas.length})` : ""} <small class="muted">· ${LG("horarios en que el nodo se queda callado (boletines, redes)", "times when the node stays quiet (bulletins, nets)")}</small></summary>
+    ${filas || `<p class="muted">${LG("No hay pausas.", "No pauses.")}</p>`}
+    ${adm ? `<button type="button" class="btn sm" id="pzNueva">＋ ${LG("Nueva pausa", "New pause")}</button>` : ""}</details>`;
+  box.innerHTML = h;
+  const det = box.querySelector("details");
+  det.addEventListener("toggle", () => { S.pzAbierto = det.open; });
+}
+document.addEventListener("click", async (e) => {
+  const x = e.target.closest && e.target.closest("#pzNueva, [data-pzedit], [data-pzdel], #pzTerminar, #pzTonosYa");
+  if (!x) return;
+  if (x.id === "pzNueva") return pzForm(null);
+  if (x.dataset.pzedit) return pzForm(S.pz.pausas.find((p) => p.id === +x.dataset.pzedit));
+  try {
+    if (x.dataset.pzdel) {
+      const p = S.pz.pausas.find((q) => q.id === +x.dataset.pzdel);
+      if (!(await confirmBox(LG(`¿Borrar la pausa «${p.nombre}»?`, `Delete the pause «${p.nombre}»?`), LG("Borrar", "Delete")))) return;
+      S.pz = await api(`api/pausas/${p.id}`, { method: "DELETE" });
+    } else if (x.id === "pzTerminar") {
+      const tonos = S.pz.pausas.some((p) => p.corriendo && p.tonos);
+      if (!(await confirmBox(LG("¿Terminar la pausa ahora? Vuelve a valer la siguiente vez que toque.", "End the pause now? It applies again next time.")
+        + (tonos ? " " + LG("Los tonos se regresan con el canal libre y sin enlaces nuevos conectados (reinicia Asterisk).", "Tones come back when the channel is free and no new links are connected (restarts Asterisk).") : ""), LG("Terminar", "End"), false))) return;
+      S.pz = await api("api/pausas/terminar", { method: "POST" });
+    } else if (x.id === "pzTonosYa") {
+      if (!(await confirmBox(LG("¿Regresar los tonos ya? Reinicia Asterisk aunque haya enlaces conectados: se cortan y los fijos vuelven solos.", "Bring the tones back now? Restarts Asterisk even with links connected: they drop and permanent ones reconnect."), LG("Regresar", "Bring back")))) return;
+      S.pz = await api("api/pausas/tonos", { method: "POST" });
+    }
+  } catch (err) { return toast(err.message, true); }
+  pzUlt = Date.now(); pzRender();
+});
+document.addEventListener("change", async (e) => {
+  const c = e.target.closest && e.target.closest("[data-pzon]");
+  if (!c) return;
+  try { S.pz = await api(`api/pausas/${c.dataset.pzon}/activo`, { method: "POST", json: { on: c.checked } }); } catch (err) { toast(err.message, true); }
+  pzUlt = Date.now(); pzRender();
+});
+function pzForm(p) {
+  const d = S.pz, n = !p;
+  p = p || { nombre: "", modo: "dias", dias: "6", fecha: "", desde: "08:50", hasta: "11:00", zona: "", activo: true, anuncios: true, alertas: true, sismos: false, tonos: false };
+  const zonas = d.zonas.some((z) => z.id === p.zona) ? d.zonas : d.zonas.concat([{ id: p.zona, nombre: p.zona }]);
+  openModal(n ? LG("Nueva pausa", "New pause") : LG("Editar pausa", "Edit pause"), `<form id="pzF" class="pz-form" autocomplete="off">
+    <label>${LG("Nombre", "Name")}<input name="nombre" maxlength="60" required value="${esc(p.nombre)}" placeholder="${LG("Boletín FMRE", "Sunday bulletin")}"></label>
+    <div class="row gap wrap"><label class="pz-r"><input type="radio" name="modo" value="dias" ${p.modo !== "fecha" ? "checked" : ""}> ${LG("Cada semana", "Every week")}</label>
+      <label class="pz-r"><input type="radio" name="modo" value="fecha" ${p.modo === "fecha" ? "checked" : ""}> ${LG("Un día", "One day")}</label></div>
+    <div class="pz-dias" id="pzDias">${PZ_DIAS().map((t, i) => `<label class="pz-dia"><input type="checkbox" value="${i}" ${p.dias.includes(String(i)) ? "checked" : ""}> ${t}</label>`).join("")}</div>
+    <label id="pzFecha">${LG("Fecha", "Date")}<input type="date" name="fecha" value="${esc(p.fecha)}"></label>
+    <div class="row gap wrap"><label>${LG("Desde", "From")}<input type="time" name="desde" required value="${esc(p.desde)}"></label>
+      <label>${LG("Hasta", "To")}<input type="time" name="hasta" required value="${esc(p.hasta)}"></label></div>
+    <small class="muted">${LG("Si «hasta» es antes que «desde», termina al día siguiente (por ejemplo, de 23:00 a 01:00).", "If «to» is before «from», it ends the next day (e.g. 23:00 to 01:00).")}</small>
+    <label>${LG("En la hora de", "In the time of")}<select name="zona">${zonas.map((z) => `<option value="${esc(z.id)}" ${z.id === p.zona ? "selected" : ""}>${esc(z.nombre)}</option>`).join("")}</select></label>
+    <small class="muted">${LG("Para un boletín de otra ciudad: la pausa se recorre sola cuando allá cambian al horario de verano.", "For a bulletin from another city: the pause shifts by itself when they change to daylight saving time.")}</small>
+    <fieldset class="pz-que"><legend>${LG("Qué se calla", "What goes quiet")}</legend>
+      ${d.categorias.map((k) => `<label><input type="checkbox" name="${k}" ${p[k] ? "checked" : ""} ${k === "tonos" && !d.tonos_disponible && !p.tonos ? "disabled" : ""}> ${esc(pzQue(k, true))}</label>`).join("")}
+      ${d.tonos_disponible ? `<small class="muted pz-nota">🔇 ${LG("Tonos: al empezar hace «Silenciar todos» y al terminar «Regresar los tonos» (Ajustes → Tonos). Cada cambio reinicia Asterisk con el canal libre, y eso corta los enlaces: al empezar no importa (todavía no te conectas al boletín); al terminar espera a que se desconecte el enlace que se conectó durante la pausa.", "Tones: at the start it does «Silence all» and at the end «Bring tones back» (Settings → Tones). Each change restarts Asterisk with the channel free, which drops links: at the start it doesn't matter; at the end it waits until the link connected during the pause disconnects.")}</small>`
+        : `<small class="muted pz-nota">${LG("Los tonos solo se pueden callar en nodos AllStar donde esta página puede reiniciar Asterisk.", "Tones can only be silenced on AllStar nodes where this page can restart Asterisk.")}</small>`}</fieldset>
+    <label class="pz-r"><input type="checkbox" name="activo" ${p.activo === false ? "" : "checked"}> ${LG("Activa", "On")}</label>
+    <div class="modal-actions"><button type="button" class="btn" id="pzCancel">${LG("Cancelar", "Cancel")}</button><button class="btn primary" type="submit">${LG("Guardar", "Save")}</button></div></form>`);
+  const f = $("#pzF");
+  const modo = () => { const fe = f.modo.value === "fecha"; $("#pzDias").classList.toggle("hidden", fe); $("#pzFecha").classList.toggle("hidden", !fe); };
+  f.querySelectorAll("[name=modo]").forEach((r) => (r.onchange = modo)); modo();
+  $("#pzCancel").onclick = closeModal;
+  f.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const b = { nombre: f.nombre.value, modo: f.modo.value, fecha: f.fecha.value, desde: f.desde.value, hasta: f.hasta.value, zona: f.zona.value, activo: f.activo.checked,
+      dias: [...f.querySelectorAll("#pzDias input:checked")].map((c) => c.value).join("") };
+    d.categorias.forEach((k) => (b[k] = f[k].checked));
+    try { S.pz = await api(n ? "api/pausas" : `api/pausas/${p.id}`, { method: n ? "POST" : "PUT", json: b }); }
+    catch (err) { return toast(err.message, true); }
+    closeModal(); toast(LG("Pausa guardada", "Pause saved")); S.pzAbierto = true; pzUlt = Date.now(); pzRender();
+  };
 }
