@@ -466,6 +466,45 @@ def guardar(cfg, tonos, uso, borrar=None, tiempos=None, interruptores=None, nota
 
 
 # ── Aplicar (reiniciar Asterisk) ─────────────────────────────────────────────
+def silenciar(cfg, apagar):
+    """«Silenciar todos los tonos»: nounkeyct = 1 (el de tu radio: sin enlaces y enlazado) y linkunkeyct vacío
+    (el de cuando suelta alguien que llega por un enlace: nounkeyct no lo apaga, y si se borra la línea vuelve
+    el de la plantilla). Recuerda el linkunkeyct que había para regresarlo con apagar=False."""
+    import json
+    from . import settings
+    st = estado(cfg)
+    if not st["disponible"]:
+        raise ValueError(st.get("motivo") or "No disponible")
+    nodo = st["nodo"]
+    u = st["uso"]["linkunkeyct"]
+    with _lock:
+        with open(RPT_CONF, encoding="utf-8", errors="surrogateescape", newline="") as f:
+            original = f.read()
+        eol = "\r\n" if "\r\n" in original else "\n"
+        lineas = original.splitlines()
+        if apagar:
+            poner(lineas, nodo, "nounkeyct", "1")
+            poner(lineas, nodo, "linkunkeyct", "")
+        else:
+            antes = json.loads(cfg.get("ct_silencio_antes") or "{}")
+            poner(lineas, nodo, "nounkeyct", "0")
+            if not u["valor"]:          # sigue vacío: regresar el que había (o el de la plantilla)
+                poner(lineas, nodo, "linkunkeyct", None)
+                hereda = (_valor(parse(eol.join(lineas)), nodo, "linkunkeyct")[0] or "").strip()
+                v = (antes.get("valor") or "").strip()
+                if v and (antes.get("propio") or hereda != v):
+                    poner(lineas, nodo, "linkunkeyct", v)
+        texto = eol.join(lineas) + (eol if original.endswith(("\n", "\r")) else "")
+        copia = _escribir(texto) if texto != original else None
+    if apagar and u["valor"]:
+        settings.save({"ct_silencio_antes": json.dumps({"valor": u["valor"], "propio": u["propio"]})})
+    elif not apagar:
+        settings.save({"ct_silencio_antes": ""})
+    log.info("Tonos de cortesía %s (copia anterior: %s)", "silenciados (nounkeyct=1, linkunkeyct vacío)" if apagar
+             else "regresados", os.path.basename(copia) if copia else "sin cambios")
+    return estado(cfg)
+
+
 def _seguro_vale(arranque):
     """¿SEGURO se guardó después de que arrancó Asterisk? Si alguien lo reinició por fuera de ASLSCAN, la copia
     quedó vieja y no es la configuración con la que corre."""

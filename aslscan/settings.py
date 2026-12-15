@@ -25,6 +25,7 @@ DEFAULTS = {
     "cxa_on": False, "cxa_voz": True, "cxa_tg": False,
     "cxa_entrante": True, "cxa_saliente": False, "cxa_desconexion": False,
     "cxa_frase_entrante": "", "cxa_frase_saliente": "", "cxa_frase_desconexion": "",   # vacío = la de fábrica
+    "ct_silencio_antes": "",      # linkunkeyct que había antes de «Silenciar todos» (para regresarlo)
     "cxa_telem_antes": "",        # lo que tenía telemdefault antes de que ASLSCAN lo apagara
     "ab_tg_on": False,
     "ab_sin_claves_nodo": False,   # respaldo automático sin claves: a otro nodo (tuyo) con claves de fábrica

@@ -2314,6 +2314,21 @@ document.addEventListener("click", async (e) => {
   await loadDuplex();
   ofrecerAplicar(LG("El tipo de nodo", "The node type"));
 });
+/* «Silenciar todos / Regresar los tonos»: nounkeyct y linkunkeyct de un jalón (con copia; se aplica al reiniciar) */
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest && e.target.closest("#btnCtSilencio");
+  if (!b) return;
+  if (tonosHaySucio()) return toast(LG("Primero guarda (o recarga para descartar) los cambios de abajo.", "First save (or reload to discard) the changes below."), true);
+  const apagar = b.dataset.apagar === "1";
+  if (!(await confirmBox(apagar
+    ? LG("¿Silenciar todos los tonos de cortesía? Se escribe nounkeyct = 1 y linkunkeyct vacío en rpt.conf (con copia) y se recuerda el tono de los enlaces para regresarlo. Se aplica al reiniciar Asterisk.", "Silence all courtesy tones? nounkeyct = 1 and an empty linkunkeyct are written to rpt.conf (with a copy) and the links' tone is remembered to bring it back. Applies when Asterisk restarts.")
+    : LG("¿Regresar los tonos de cortesía? nounkeyct = 0 y el tono de los enlaces vuelve al que tenía. Se aplica al reiniciar Asterisk.", "Bring the courtesy tones back? nounkeyct = 0 and the links' tone goes back to what it was. Applies when Asterisk restarts."),
+    apagar ? LG("Silenciar", "Silence") : LG("Regresar", "Bring back"), false))) return;
+  try { await api("api/tonos/silenciar", { method: "POST", json: { apagar } }); } catch (err) { return toast(err.message, true); }
+  toast(LG("Guardado en rpt.conf", "Saved to rpt.conf"));
+  await loadTonos();
+  ofrecerAplicar(LG("El cambio de tonos", "The tone change"));
+});
 /* ── Tonos de cortesía (rpt.conf) ────────────────────────────────────────── */
 const USOS_CT = [["unlinkedct", "Sin enlaces", "Al soltar el PTT en el radio cuando el nodo no está conectado a ningún otro"],
   ["linkunkeyct", "Al soltar alguien que llega por un enlace", "Cuando termina de hablar alguien desde otro nodo"],
@@ -2471,7 +2486,7 @@ function renderTonos() {
   const tarjetaInter = `<div class="bk-card"><h4>${LG("Encender / apagar", "On / off")}</h4>
     ${IN.duplex ? `<p class="${inVal("duplex") === 0 ? "radio-aviso" : "muted ct-ayuda"}">${inVal("duplex") === 0 ? "⚠ " + LG("Con el tipo de nodo 0 no hay tonos de cortesía ni cola.", "With node type 0 there are no courtesy tones or hang time.") + " " : ""}${LG("Tipo de nodo", "Node type")}: <code translate="no">duplex = ${esc(inVal("duplex"))}</code> · ${esc(duplexTxt(inVal("duplex")))} — <a href="#" data-irset="nodo">${LG("se cambia en Ajustes → Nodo", "change it in Settings → Node")}</a></p>` : ""}
     ${inFila("nounkeyct", LG("Tono de cortesía", "Courtesy tone"),
-      LG("El pitido que da el nodo cuando sueltas el PTT. Apagado, no suena ninguno (ni el de «Sin enlaces» ni los de enlazado) y tampoco hay pausa.", "The beep the node gives when you release the PTT. Off: none plays (neither «Not linked» nor the linked ones) and there's no pause either."),
+      LG("El tono que da el nodo cuando sueltas el PTT en el radio: el de «Sin enlaces» y los de enlazado. Apagado, esos no suenan y no hay pausa. El de «Al soltar alguien que llega por un enlace» sigue sonando.", "The tone the node gives when you release the PTT on the radio: «Not linked» and the linked ones. Off: those don't play and there's no pause. The «When someone on a link unkeys» one still plays."),
       LG("0 = encendido · 1 = apagado", "0 = on · 1 = off"),
       inSel("nounkeyct", [[0, LG("Encendido", "On")], [1, LG("Apagado", "Off")]]))}
     ${inFila("telemdefault", LG("Telemetría", "Telemetry"),
@@ -2488,7 +2503,7 @@ function renderTonos() {
     ${inFila("telemduckdb", LG("Cuánto baja mientras alguien habla", "How much it drops while someone talks"),
       LG("Si la telemetría sale mientras alguien habla, se oye así de más baja para no tapar la voz. Siempre negativo.", "If telemetry plays while someone talks, it's this much lower so it doesn't cover the voice. Always negative."),
       rango("telemduckdb", "dB"), inNum("telemduckdb"))}
-    ${ctApagado ? `<p class="radio-aviso">⚠ ${LG("Con el tono de cortesía apagado, lo que elijas abajo no suena.", "With the courtesy tone off, what you choose below doesn't play.")}</p>` : ""}
+    ${ctApagado && (ed.uso || {}).linkunkeyct ? `<p class="radio-aviso">⚠ ${LG("Con el tono de cortesía apagado no suenan «Sin enlaces» ni los de enlazado. El de «Al soltar alguien que llega por un enlace» sí suena: para quitarlo, elige «— ninguno —» en ese caso.", "With the courtesy tone off, «Not linked» and the linked ones don't play. The «When someone on a link unkeys» one still does: to remove it, choose «— none —» for that case.")}</p>` : ""}
     <p class="muted ct-ayuda">${LG("También el anuncio de conexión de ASL depende de la telemetría (Ajustes → Avisos de conexión).", "ASL's connection announcement also depends on telemetry (Settings → Connection notices).")}</p></div>`;
   const tiCambio = (k) => ed.tiempos[k] !== TI[k].valor;
   const tarjetaTiempos = tiempos.length ? `<div class="bk-card"><h4>${LG("Tiempos", "Timing")}</h4>${tiempos.map((k) => param(k, esc(TIEMPO_TXT[k][0]), esc(TIEMPO_TXT[k][1]),
@@ -2509,12 +2524,23 @@ function renderTonos() {
       }).join("")}
       ${USOS_CT.map(([k, l, h]) => {
         const u = (st.uso || {})[k] || {}, cambiado = ed.uso[k] !== (u.valor || "");
-        return param(k, esc(ctLG(l)), esc(ctLG(h)), "", u.valor, origen({ de: u.de, propio: u.propio, seccion: st.nodo }, cambiado, sinTono), cambiado,
+        return param(k, esc(ctLG(l)), esc(ctLG(h)), k === "linkunkeyct" ? LG("No se apaga con «Tono de cortesía»: para que no suene, elige «— ninguno —».", "Not turned off by «Courtesy tone»: to silence it, choose «— none —».") : "", u.valor, origen({ de: u.de, propio: u.propio, seccion: st.nodo }, cambiado, sinTono), cambiado,
           `<select data-ctuso="${k}" translate="no">${opts(ed.uso[k])}</select>
           <button type="button" class="btn sm" data-ctplay="${esc(ed.uso[k])}" ${ed.uso[k] && ed.tonos[ed.uso[k]] ? "" : "disabled"} title="${LG("Escuchar", "Listen")}">▶</button>`);
       }).join("")}
     </div>`;
-  box.innerHTML = aviso + tarjetaInter + tarjetaTiempos + tarjetaUso + `
+  const nk0 = IN.nounkeyct ? (IN.nounkeyct.valor != null ? IN.nounkeyct.valor : IN.nounkeyct.fabrica) : 0;
+  const lk0 = (((st.uso || {}).linkunkeyct) || {}).valor || "";
+  const silRadio = nk0 === 1, silEnl = !lk0, silTodos = silRadio && silEnl;
+  const silTxt = silTodos ? `🔇 ${LG("Todos silenciados", "All silenced")}` : silRadio || silEnl ? `◐ ${LG("Algunos apagados", "Some off")}` : `🔔 ${LG("Encendidos", "On")}`;
+  const silDet = silTodos ? LG("No suena el de tu radio (nounkeyct = 1) ni el de los enlaces (linkunkeyct vacío).", "Neither your radio's tone (nounkeyct = 1) nor the links' tone (linkunkeyct empty) plays.")
+    : silRadio ? LG(`El de tu radio está apagado; el de cuando suelta alguien que llega por un enlace sigue sonando (${lk0}).`, `Your radio's tone is off; the one when someone on a link unkeys still plays (${lk0}).`)
+    : silEnl ? LG("El de los enlaces está apagado; el de tu radio sigue sonando.", "The links' tone is off; your radio's tone still plays.")
+    : LG(`Suenan el de tu radio y el de los enlaces (${lk0}).`, `Your radio's tone and the links' tone (${lk0}) play.`);
+  const tarjetaSil = `<div class="bk-card ct-silencio"><div class="ct-sil">
+      <div><b>${LG("Tonos de cortesía", "Courtesy tones")}: ${silTxt}</b><small class="muted">${esc(silDet)}</small></div>
+      <button type="button" class="btn ${silTodos ? "" : "primary"}" id="btnCtSilencio" data-apagar="${silTodos ? 0 : 1}">${silTodos ? `🔔 ${LG("Regresar los tonos", "Bring tones back")}` : `🔇 ${LG("Silenciar todos", "Silence all")}`}</button></div></div>`;
+  box.innerHTML = aviso + tarjetaSil + tarjetaInter + tarjetaTiempos + tarjetaUso + `
     <h4 class="bk-sub">${LG("Tonos disponibles", "Available tones")}</h4>
     <div class="ct-lista">${enlaceN.filter((k) => ed.enlace[k] === "" && ed.tonos[k]).map(tarjeta).join("")}${nombres.map(tarjeta).join("")}</div>
     <p class="muted ct-ayuda">${LG("Frecuencia 0 = silencio. Con dos frecuencias suenan juntas (como DTMF). Volumen normal: 2048.", "Frequency 0 = silence. With two frequencies they sound together (like DTMF). Normal volume: 2048.")}</p>

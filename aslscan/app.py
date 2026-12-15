@@ -614,6 +614,16 @@ def tonos_guardar(req):
     return ok(**st)
 
 
+@app.route("/api/tonos/silenciar", ("POST",), rol="admin")
+def tonos_silenciar(req):
+    """Silenciar todos los tonos de cortesía (nounkeyct = 1 y linkunkeyct vacío) o regresarlos."""
+    from . import rptconf
+    apagar = bool(req.json().get("apagar"))
+    st = rptconf.silenciar(settings.load(), apagar)
+    log.info("%s %s los tonos de cortesía", req.user["usuario"], "silenció" if apagar else "regresó")
+    return ok(**st)
+
+
 @app.route("/api/tonos/aplicar", ("POST",), rol="admin")
 def tonos_aplicar(req):
     from . import rptconf

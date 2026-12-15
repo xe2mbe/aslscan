@@ -970,6 +970,8 @@ body.rol-lectura .fav-tab { pointer-events: auto; }
 
 /* Tonos de cortesía */
 /* Tonos: un parámetro por bloque (nombre y valor en rpt.conf arriba, qué hace abajo, el control al final) */
+.ct-sil { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
+.ct-sil small { display: block; font-size: .84rem; margin-top: 2px; }
 .ct-param { padding: 10px 0; border-top: 1px solid var(--border); }
 .bk-card > h4 + .ct-param { border-top: 0; }
 .ct-p-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; }
