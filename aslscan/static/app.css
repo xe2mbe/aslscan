@@ -969,6 +969,19 @@ body.rol-lectura .fav-tab { pointer-events: auto; }
 }
 
 /* Tonos de cortesía */
+/* Tonos: un parámetro por bloque (nombre y valor en rpt.conf arriba, qué hace abajo, el control al final) */
+.ct-param { padding: 10px 0; border-top: 1px solid var(--border); }
+.bk-card > h4 + .ct-param { border-top: 0; }
+.ct-p-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; }
+.ct-p-val { display: flex; flex-direction: column; align-items: flex-end; text-align: right; min-width: 0; }
+.ct-p-val code { overflow-wrap: anywhere; }
+.ct-p-val small { font-size: .76rem; }
+.ct-p-desc { margin: 4px 0 2px; font-size: .9rem; line-height: 1.4; }
+.ct-p-vals { margin: 0 0 4px; font-size: .82rem; }
+.ct-p-ctl { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
+.ct-p-ctl select { margin: 0; width: auto; flex: 0 1 440px; min-width: 0; }
+.ct-param.ct-cambiado { background: color-mix(in srgb, var(--warn) 10%, transparent); padding: 10px 8px; border-radius: 6px; }
+@media (max-width: 600px) { .ct-p-head { flex-direction: column; } .ct-p-val { align-items: flex-start; text-align: left; } .ct-p-ctl select { flex: 1 1 0; } }
 .ct-uso { display: grid; grid-template-columns: 1fr minmax(180px, 280px) auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border); }
 .ct-uso:first-of-type { border-top: 0; }
 .ct-uso small { display: block; font-size: .78rem; }

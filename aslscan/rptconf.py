@@ -41,7 +41,7 @@ GUARDAR = 10
 USOS = ("unlinkedct", "linkunkeyct", "remotect")
 ENLACE = ("remotetx", "remotemon")      # tonos directos (no ctN) de la sección de telemetría
 # (clave, dónde va, mínimo, máximo) — ms
-TIEMPOS = {"unkeywait": ("espera", 0, 5000), "hangtime": ("nodo", 0, 10000)}
+TIEMPOS = {"unkeywait": ("espera", 50, 5000), "hangtime": ("nodo", 0, 10000)}   # app_rpt no acepta unkeywait < 50
 # Encender / apagar, en la sección del nodo: (tipo, mínimo, máximo)
 #   nounkeyct     1 = sin tono de cortesía (ni su pausa)
 #   telemdefault  0 = telemetría apagada · 1 = encendida · 2 = solo un rato después de un comando
@@ -49,6 +49,20 @@ TIEMPOS = {"unkeywait": ("espera", 0, 5000), "hangtime": ("nodo", 0, 10000)}
 #   telemnomdb / telemduckdb  volumen de la telemetría y cuánto baja mientras alguien habla (dB)
 INTERRUPTORES = {"nounkeyct": ("sino", 0, 1), "telemdefault": ("num", 0, 2), "holdofftelem": ("sino", 0, 1),
                  "telemnomdb": ("num", -30, 10), "telemduckdb": ("num", -60, 0)}
+# Lo que usa app_rpt cuando la clave no está escrita en ninguna sección (app_rpt.c de ASL2 / HamVOIP;
+# rpt_config.c y app_rpt.h de ASL3 cambian el volumen de la telemetría).
+FABRICA = {"nounkeyct": 0, "telemdefault": 1, "holdofftelem": 0, "telemnomdb": 0, "telemduckdb": -9,
+           "unkeywait": 1000, "hangtime": 5000}
+FABRICA_ASL3 = dict(FABRICA, telemnomdb=-3, telemduckdb=-15)
+_sabor = []
+
+
+def fabrica():
+    if not _sabor:
+        _sabor.append(backends.detect_flavor())
+    return FABRICA_ASL3 if _sabor[0] == "asl3" else FABRICA
+
+
 CT_RX = re.compile(r"^ct(\d{1,2})$")
 SEG_RX = re.compile(r"\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)")
 MAX_SEG = 12
@@ -215,7 +229,7 @@ def estado(cfg):
     uso = {}
     for k in USOS:
         v, donde = _valor(secs, nodo, k)
-        uso[k] = {"valor": (v or "").strip(), "propio": donde == nodo}
+        uso[k] = {"valor": (v or "").strip(), "propio": donde == nodo, "de": donde or ""}
     esp, _ = _valor(secs, nodo, "wait_times")
     esp = (esp or "").strip()
     tiempos = {}
@@ -228,7 +242,8 @@ def estado(cfg):
             v = int(float((v or "").strip()))
         except ValueError:
             v = None
-        tiempos[k] = {"valor": v, "propio": de == sec, "min": lo, "max": hi}
+        tiempos[k] = {"valor": v, "propio": de == sec, "de": de or "", "seccion": sec, "min": lo, "max": hi,
+                      "fabrica": fabrica().get(k)}
     inter = {}
     for k, (tipo, lo, hi) in INTERRUPTORES.items():
         v, de = _valor(secs, nodo, k)
@@ -240,7 +255,8 @@ def estado(cfg):
                 n = int(float(v)) if v else None
             except ValueError:
                 n = None
-        inter[k] = {"valor": n, "texto": v, "propio": de == nodo, "de": de or "", "min": lo, "max": hi}
+        inter[k] = {"valor": n, "texto": v, "propio": de == nodo, "de": de or "", "seccion": nodo, "min": lo, "max": hi,
+                    "fabrica": fabrica().get(k)}
     return dict(base, disponible=True, nodo=nodo, seccion_telemetria=tel, seccion_espera=esp if esp in secs else "",
                 tonos=lista, uso=uso, tiempos=tiempos, interruptores=inter,
                 pendiente=pendiente(), puede_aplicar=bool(_comando_reinicio()))
@@ -347,35 +363,39 @@ def guardar(cfg, tonos, uso, borrar=None, tiempos=None, interruptores=None, nota
         if k not in USOS:
             continue
         v = str(v or "").strip().lower()
+        if v == (st["uso"][k]["valor"] or "").lower():
+            continue                 # sin cambio: no se revisa (puede venir a mano con un tono que no existe)
         if v and v not in disponibles:
             raise ValueError("El tono {} no existe".format(v))
         cambios_uso[k] = v
     cambios_t = {}
     for k, v in (tiempos or {}).items():
-        if k not in TIEMPOS or k not in st["tiempos"]:
-            continue
+        if k not in TIEMPOS or k not in st["tiempos"] or v is None or v == "":
+            continue                 # vacío: no está escrito en rpt.conf y no se escribe
         _d, lo, hi = TIEMPOS[k]
         try:
             v = int(float(v))
         except (TypeError, ValueError):
             raise ValueError("Valor inválido en {}".format(k))
+        if v == st["tiempos"][k]["valor"]:
+            continue                 # sin cambio: no se revisa (puede venir a mano fuera de rango)
         if not lo <= v <= hi:
             raise ValueError("{} va de {} a {} ms".format(k, lo, hi))
-        if v != st["tiempos"][k]["valor"]:
-            cambios_t[k] = v
+        cambios_t[k] = v
     cambios_i = {}
     for k, v in (interruptores or {}).items():
-        if k not in INTERRUPTORES:
-            continue
+        if k not in INTERRUPTORES or v is None or v == "":
+            continue                 # vacío: no está escrito en rpt.conf y no se escribe
         _t, lo, hi = INTERRUPTORES[k]
         try:
             v = int(float(v))
         except (TypeError, ValueError):
             raise ValueError("Valor inválido en {}".format(k))
+        if v == st["interruptores"][k]["valor"]:
+            continue                 # sin cambio: no se revisa (puede venir a mano fuera de rango)
         if not lo <= v <= hi:
             raise ValueError("{} va de {} a {}".format(k, lo, hi))
-        if v != st["interruptores"][k]["valor"]:
-            cambios_i[k] = v
+        cambios_i[k] = v
     for q in quitar:
         t = next((x for x in st["tonos"] if x["nombre"] == q), None)
         if not t or not t["propio"]:
