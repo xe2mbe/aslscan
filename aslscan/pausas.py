@@ -21,7 +21,6 @@ import json
 import logging
 import os
 import re
-import subprocess
 import threading
 import time
 
@@ -248,9 +247,7 @@ def terminar(usuario=""):
 # ── Tonos de cortesía ────────────────────────────────────────────────────────
 def _xnode(nodo):
     try:
-        r = subprocess.run([backends.asterisk_bin(), "-rx", "rpt xnode {}".format(nodo)],
-                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=8)
-        out = r.stdout.decode(errors="ignore")
+        out = backends.asterisk_rx("rpt xnode {}".format(nodo), 8)[1]
     except Exception:
         return None
     if "RPT_" not in out:

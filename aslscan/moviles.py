@@ -195,12 +195,10 @@ def _es_asl(cfg):
 def _rx(cmd, timeout=10):
     """Salida de Asterisk, o None si no contesta."""
     try:
-        r = subprocess.run([backends.asterisk_bin(), "-rx", cmd], stdout=subprocess.PIPE,
-                           stderr=subprocess.STDOUT, timeout=timeout)
+        code, out = backends.asterisk_rx(cmd, timeout)
     except (OSError, subprocess.SubprocessError):
         return None
-    out = r.stdout.decode(errors="ignore")
-    if r.returncode != 0 or "Unable to connect" in out:
+    if code != 0 or "Unable to connect" in out:
         return None
     return out
 

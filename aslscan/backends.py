@@ -11,6 +11,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from . import ami
+
 
 def asterisk_bin():
     return (shutil.which("asterisk") or
@@ -78,10 +80,20 @@ def detect_asl_node():
     return m.group(1) if m else ""
 
 
-def _rx(cmd, timeout=8):
+def asterisk_rx(cmd, timeout=8):
+    """(código, salida) de un comando de Asterisk: por el AMI con la conexión abierta si se puede (ami.py; cada
+    asterisk -rx deja memoria sin liberar en Asterisk 1.4, issue #4), y si no, con asterisk -rx como antes."""
+    out = ami.command(cmd, timeout)
+    if out is not None:
+        return 0, out
     r = subprocess.run([asterisk_bin(), "-rx", cmd], stdout=subprocess.PIPE,
                        stderr=subprocess.STDOUT, timeout=timeout)
-    return r.returncode, r.stdout.decode(errors="ignore").strip()
+    return r.returncode, r.stdout.decode(errors="ignore")
+
+
+def _rx(cmd, timeout=8):
+    code, out = asterisk_rx(cmd, timeout)
+    return code, out.strip()
 
 
 def _irlp_sh(cfg, script, timeout=20):

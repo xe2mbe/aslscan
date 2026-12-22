@@ -151,9 +151,7 @@ def local_nodes():
 
 
 def _rx(cmd, timeout=8):
-    r = subprocess.run([backends.asterisk_bin(), "-rx", cmd], stdout=subprocess.PIPE,
-                       stderr=subprocess.STDOUT, timeout=timeout)
-    return r.stdout.decode(errors="ignore")
+    return backends.asterisk_rx(cmd, timeout)[1]
 
 
 LINK_RX = re.compile(r"^\s*(\S+)\s+(\d{1,3}(?:\.\d{1,3}){3}|\S+)\s+(\d+)\s+(IN|OUT)\s+(\S+)\s+([A-Z]+)\s*$")
