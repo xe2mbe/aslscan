@@ -28,7 +28,8 @@ from . import backends, db, settings
 
 log = logging.getLogger("aslscan.historial")
 
-CADA = 3                  # s entre revisiones
+CADA = 3                  # s entre revisiones, con el AMI (ami.py)
+CADA_RX = 15              # s entre revisiones si no hay AMI: cada asterisk -rx deja memoria en Asterisk 1.4 (#4)
 ESPERA_INTENTO = 30       # s para que aparezca un enlace que pidió ASLSCAN
 VISTO_CADA = 60           # s entre escrituras de «visto» en la base
 GUARDAR_DIAS = 90
@@ -264,7 +265,7 @@ def _loop():
                 _limpiar()
             except Exception:
                 log.exception("No pude limpiar el historial de conexiones")
-        time.sleep(CADA)
+        time.sleep(CADA if backends.ami.disponible() else CADA_RX)
 
 
 def start():

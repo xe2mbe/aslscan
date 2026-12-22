@@ -517,9 +517,7 @@ def _seguro_vale(arranque):
 def _asterisk_arranque():
     """Hora (epoch) en que arrancó Asterisk, o None."""
     try:
-        r = subprocess.run([backends.asterisk_bin(), "-rx", "core show uptime seconds"],
-                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=8)
-        m = re.search(r"System uptime:\s*(\d+)", r.stdout.decode(errors="ignore"))
+        m = re.search(r"System uptime:\s*(\d+)", backends.asterisk_rx("core show uptime seconds", 8)[1])
         return time.time() - int(m.group(1)) if m else None
     except Exception:
         return None
@@ -587,9 +585,7 @@ def _nodo_arriba(nodo, espera=45):
     while time.time() < fin:
         time.sleep(3)
         try:
-            r = subprocess.run([backends.asterisk_bin(), "-rx", "rpt localnodes"],
-                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=8)
-            if re.search(r"^\s*{}\s*$".format(re.escape(nodo)), r.stdout.decode(errors="ignore"), re.M):
+            if re.search(r"^\s*{}\s*$".format(re.escape(nodo)), backends.asterisk_rx("rpt localnodes", 8)[1], re.M):
                 return True
         except Exception:
             pass

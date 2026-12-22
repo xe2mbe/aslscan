@@ -134,18 +134,17 @@ def _asl_enlaces(node):
 
 
 def _asl_rx(node, cmd, salida=False):
-    ast = [backends.asterisk_bin(), "-rx", cmd]
-    r = subprocess.run(ast, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=20)
-    out = r.stdout.decode(errors="ignore").strip()
+    code, out = backends.asterisk_rx(cmd, 20)
+    out = out.strip()
     if "unable to connect" in out.lower() and os.geteuid() != 0:
         # Nodo con IRLP y ASL: el servicio es repeater y habla con Asterisk por sudo
         owner = _ctl_owner()
         if owner:
-            r = subprocess.run(["sudo", "-n", "-u", owner] + ast, stdout=subprocess.PIPE,
-                               stderr=subprocess.STDOUT, timeout=20)
-            out = r.stdout.decode(errors="ignore").strip()
-    if r.returncode != 0 or re.search(r"(?i)no such|not found|unable|usage|invalid|unknown", out):
-        raise RuntimeError("Asterisk rechazó «{}»: {}".format(cmd, out[:150] or r.returncode))
+            r = subprocess.run(["sudo", "-n", "-u", owner, backends.asterisk_bin(), "-rx", cmd],
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=20)
+            code, out = r.returncode, r.stdout.decode(errors="ignore").strip()
+    if code != 0 or re.search(r"(?i)no such|not found|unable|usage|invalid|unknown", out):
+        raise RuntimeError("Asterisk rechazó «{}»: {}".format(cmd, out[:150] or code))
     return out if salida else cmd
 
 
